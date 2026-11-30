@@ -148,7 +148,11 @@ table.xl tr.sel td.rn{background:#1976d2!important;color:#fff}
 table.xl td.dn{text-align:center;font-size:calc(var(--fs)*.86);overflow:hidden;text-overflow:ellipsis;color:var(--mut);background:#fafbfd}
 table.xl td.dn.mon{color:var(--pri);font-weight:700}
 table.xl td.use{padding:0 8px;font-size:calc(var(--fs)*.93);background:#fafbfd;overflow:hidden;text-overflow:ellipsis}
-table.xl td.x{text-align:center}
+table.xl td.x{text-align:center;padding:0;white-space:nowrap}
+table.xl td.x .xbtn{width:50%;padding:0}
+.insbtn:hover{color:var(--grn,#1a8f4c)!important;background:#e7f6ec!important}
+tr.lk .xbtn{visibility:hidden}
+tr.lk td{opacity:.72}
 table.xl td{height:var(--rh);overflow:hidden;text-overflow:ellipsis}
 table.xl input{border:0;border-radius:0;background:transparent;padding:0 8px;height:var(--rh);width:100%;font-size:var(--fs);text-overflow:ellipsis}
 table.xl input:focus{outline:2px solid var(--pri);outline-offset:-2px;background:#fff;border:0}
@@ -447,7 +451,7 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
         <col data-col="ver" style="width:90px">
         <col data-col="note" style="width:200px">
         <col data-col="use" style="width:185px">
-        <col data-col="x" style="width:36px">
+        <col data-col="x" style="width:54px">
       </colgroup>
       <thead><tr>
         <th>Hedef / Tamam</th>
@@ -1299,6 +1303,7 @@ function startColResize(ev, th, table) {
 const PERMS = [
   ['takip',      'Üretim Takip sayfasına erişim', true],
   ['takipYaz',   'Üretim satırı girme / düzenleme / silme', true],
+  ['hedef',      'Hedef adedi girme / değiştirme', false],
   ['verim',      'Verim sütununu görme', null],
   ['stokGor',    'Stok kartlarını görme (Üretim Takip sayfasında)', true],
   ['stokEkle',   'Yeni stok ekleme', false],
@@ -1327,16 +1332,74 @@ function applyPerms() {
   try { applyYieldVisibility(); } catch(e) {}
 }
 const hasSettingsPerm = () => ['stokEkle', 'stokDuzenle', 'stokGelis', 'urunEkle', 'urunDuzenle', 'diger'].some(k => can(k));
+const isAdm = () => !!(currentUser && (currentUser.role === 'admin' || (typeof isAdminSess === 'function' && isAdminSess())));
+const viewLocked = () => !isAdm() && !!currentMonth && currentMonth < todayMonth();
+function enLocked(en) { if (isAdm() || !en) return false; return en.date ? getMonthKey(en.date) < todayMonth() : (isBlank(en) && viewLocked()); }
+function trLocked(tr) { return enLocked(entById(tr.dataset.id)); }
 function roGrid() {
-  const ro = !can('takipYaz');
-  document.querySelectorAll('#entBody input').forEach(i => { i.readOnly = ro; });
-  document.querySelectorAll('#entBody select').forEach(i => { i.disabled = ro; });
+  const ro = !can('takipYaz'), noH = !can('hedef');
+  document.querySelectorAll('#entBody tr[data-id]').forEach(tr => {
+    const lk = ro || trLocked(tr);
+    tr.classList.toggle('lk', lk && !ro);
+    tr.querySelectorAll('input').forEach(i => { i.readOnly = lk || (i.dataset.f === 'target' && noH); });
+    tr.querySelectorAll('select').forEach(i => { i.disabled = lk; });
+  });
 }
-try { new MutationObserver(() => { if (currentUser && !can('takipYaz')) roGrid(); }).observe(document.getElementById('entBody'), {childList: true, subtree: true}); } catch(e) {}
+let _roQ = 0;
+try { new MutationObserver(() => { if (currentUser && !isAdm() && !_roQ) _roQ = requestAnimationFrame(() => { _roQ = 0; roGrid(); }); }).observe(document.getElementById('entBody'), {childList: true, subtree: true}); } catch(e) {}
+/* Güvenlik sınırları (yalnızca normal kullanıcı): 30 dk içinde en fazla 10 satır silme, 20 satırın içeriğini değiştirme.
+   Kayıt bu bilgisayarın localStorage'ındadır; tarayıcı tarafı bir korumadır (kesin güvenlik sınırı değildir). */
+const LIM_WIN = 30 * 60 * 1000, LIM_DEL = 10, LIM_EDIT = 20;
+function limLoad() {
+  const k = 'urunTakip_lim_' + (currentUser ? currentUser.id : ''), now = Date.now();
+  let o = {}; try { o = JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch(e) {}
+  ['d', 'e', 'n'].forEach(x => { o[x] = (Array.isArray(o[x]) ? o[x] : []).filter(r => Array.isArray(r) && now - r[0] < LIM_WIN); });
+  return {k, o};
+}
+function limSave(L) { try { localStorage.setItem(L.k, JSON.stringify(L.o)); } catch(e) {} }
+function limNew(id) { if (isAdm()) return; const L = limLoad(); if (!L.o.n.some(r => r[1] === id)) { L.o.n.push([Date.now(), id]); limSave(L); } }
+const limMin = (a) => { const t = a.length ? Math.min(...a.map(r => r[0])) : Date.now(); return Math.max(1, Math.ceil((LIM_WIN - (Date.now() - t)) / 60000)); };
+function limDelGate(ids, record) {
+  if (isAdm()) return '';
+  const rows = ids.map(entById).filter(e => e && !isBlank(e));
+  if (rows.some(e => enLocked(e))) return 'Önceki ayların satırları yalnızca görüntülenebilir; silinemez.';
+  const L = limLoad(), mine = new Set(L.o.n.map(r => r[1]));
+  const cnt = rows.filter(e => !mine.has(e.id)).length;
+  if (L.o.d.length + cnt > LIM_DEL) return 'Güvenlik sınırı: 30 dakikada en fazla ' + LIM_DEL + ' satır silinebilir (kalan hak: ' + Math.max(0, LIM_DEL - L.o.d.length) + '). Yaklaşık ' + limMin(L.o.d) + ' dk sonra tekrar deneyin ya da yönetici yapsın.';
+  if (record) { rows.filter(e => !mine.has(e.id)).forEach(e => L.o.d.push([Date.now(), e.id])); limSave(L); }
+  return '';
+}
+function limEditGate(ids, record) {
+  if (isAdm()) return '';
+  const rows = ids.map(entById).filter(e => e && !isBlank(e));
+  if (rows.some(e => enLocked(e))) return 'Önceki ayların satırları yalnızca görüntülenebilir; değiştirilemez.';
+  const L = limLoad(), mine = new Set(L.o.n.map(r => r[1])), seen = new Set(L.o.e.map(r => r[1]));
+  const add = rows.filter(e => !mine.has(e.id) && !seen.has(e.id));
+  if (seen.size + add.length > LIM_EDIT) return 'Güvenlik sınırı: 30 dakikada en fazla ' + LIM_EDIT + ' satırın içeriği değiştirilebilir. Yaklaşık ' + limMin(L.o.e) + ' dk sonra tekrar deneyin ya da yönetici yapsın.';
+  if (record) { add.forEach(e => L.o.e.push([Date.now(), e.id])); limSave(L); }
+  return '';
+}
+/* tek hücre değişikliği: '' = serbest, aksi halde engel mesajı */
+function limFieldGate(en, f, val, record) {
+  if (isAdm()) return '';
+  const sl = S.settings.lastTeam, so = S.settings.lastOp, probe = {...en};
+  setValue(probe, f, val); S.settings.lastTeam = sl; S.settings.lastOp = so;
+  if (f === 'date' && probe.date && probe.date !== en.date && getMonthKey(probe.date) < todayMonth()) return 'Önceki aylara kayıt girilemez / satır taşınamaz.';
+  if (isBlank(en) || probe[f] === en[f]) return '';
+  return limEditGate([en.id], record);
+}
+function revertField(inp, en) { const f = inp.dataset.f; inp.value = f === 'date' ? dispDate(en.date) : f === 'qty' ? (en.qty || '') : f === 'target' ? '' : String(en[f] == null ? '' : en[f]); }
+function gridBlocked(e) {
+  if (!can('takipYaz')) return true;
+  const t = e.target; if (!t || !t.closest || isAdm()) return false;
+  const tr = t.closest('tr[data-id]'); if (!tr) return false;
+  if (trLocked(tr)) return true;
+  return !can('hedef') && !!(t.dataset && t.dataset.f === 'target');
+}
 function denied(k) { if (can(k)) return false; toast('Bu işlem için yetkiniz yok.'); return true; }
-['input', 'change', 'paste', 'cut'].forEach(ev => document.getElementById('entBody').addEventListener(ev, e => { if (!can('takipYaz')) { e.stopImmediatePropagation(); e.preventDefault(); } }, true));
-document.getElementById('entBody').addEventListener('keydown', e => { if (!can('takipYaz') && !/^(Arrow|Tab|Home|End|Page|Shift|Control|Meta|Alt|Escape)/.test(e.key) && !((e.ctrlKey || e.metaKey) && /^[cax]$/i.test(e.key))) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
-document.getElementById('entBody').addEventListener('click', e => { if (!can('takipYaz') && e.target.closest('.xbtn, .calbtn')) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+['input', 'change', 'paste', 'cut'].forEach(ev => document.getElementById('entBody').addEventListener(ev, e => { if (gridBlocked(e)) { e.stopImmediatePropagation(); e.preventDefault(); } }, true));
+document.getElementById('entBody').addEventListener('keydown', e => { if (gridBlocked(e) && !/^(Arrow|Tab|Home|End|Page|Shift|Control|Meta|Alt|Escape)/.test(e.key) && !((e.ctrlKey || e.metaKey) && /^[cax]$/i.test(e.key))) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+document.getElementById('entBody').addEventListener('click', e => { if (gridBlocked(e) && e.target.closest('.xbtn, .calbtn')) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 const PERM_PRESET_ALL = () => Object.fromEntries(PERMS.map(p => [p[0], true]));
 function permBoxHtml(perm, idp) {
   return PERMS.map(p => { const v = perm && typeof perm[p[0]] === 'boolean' ? perm[p[0]] : permDefault(p[0]); return `<label class="chk"><input type="checkbox" data-perm="${p[0]}" ${v ? 'checked' : ''}> ${esc(p[1])}</label>`; }).join('');
@@ -2897,7 +2960,7 @@ function rowHtml(e, i, info) {
     ${yieldCellHtml(e)}
     <td><input data-f="note" value="${esc(e.note)}"></td>
     <td class="use" data-c="use">${entryUseText(e)}</td>
-    <td class="x"><button class="xbtn" data-act="rowdel" title="Sil" tabindex="-1">✕</button></td>
+    <td class="x"><button class="xbtn insbtn" data-act="rowins" title="Altına satır ekle" tabindex="-1">＋</button><button class="xbtn" data-act="rowdel" title="Sil" tabindex="-1">✕</button></td>
   </tr>`;
 }
 function refreshSeps() {
@@ -2979,8 +3042,9 @@ function renderGrid(full) {
   const mk = currentMonth || todayMonth();
   ensureSpare(25);
   const filtered = getFilteredEntries();
-  const blanks = S.entries.filter(e => isBlank(e)).slice(0, 25);
-  const display = [...filtered, ...blanks];
+  const fset = new Set(filtered.map(e => e.id));
+  const blanks = S.entries.filter(e => isBlank(e) && !e.ins).slice(0, 25);
+  const display = [...S.entries.filter(e => fset.has(e.id) || (e.ins === mk && isBlank(e))), ...blanks];
   const info = computeInfo(mk);
 
   /* Çok satırlı aylarda ilk satırlar hemen çizilir, kalanı kareler halinde eklenir (ay geçişinde donmayı önler) */
@@ -3065,7 +3129,7 @@ function afterChange() {
 
 function setValue(en, f, v) {
   v = String(v);
-  if (f==='target') { en.target = Math.max(0, Math.round(num(v))); return true; }
+  if (f==='target') { if (!can('hedef')) return true; en.target = Math.max(0, Math.round(num(v))); return true; }
   if (f==='machine') { en.machine = v.trim(); return true; }
   if (f==='code') { en.code = v.trim(); return true; }
   if (f==='qty') { en.qty = Math.max(0, Math.round(num(v))); return true; }
@@ -3080,6 +3144,7 @@ function autofill(en) {
   const idx = S.entries.indexOf(en);
   let prev = null;
   for (let i = idx-1; i >= 0; i--) { if (!isBlank(S.entries[i])) { prev = S.entries[i]; break; } }
+  if (!en.date && en.ins && prev && prev.date) en.date = prev.date;
   if (!en.date) {
     const tm = todayMonth();
     if (currentMonth && currentMonth !== tm) en.date = currentMonth + '-01';
@@ -3100,6 +3165,7 @@ function autofill(en) {
     else if (S.settings.lastOp) en.op = S.settings.lastOp;
   }
   if (!en.machine && prev && prev.machine) en.machine = prev.machine;
+  delete en.ins;
 }
 function syncRow(tr, en, skip) {
   const set = (f,v)=>{ const i = tr.querySelector(`[data-f=${f}]`); if (i&&i!==skip) i.value = v; };
@@ -3114,6 +3180,7 @@ function applyField(inp, commit) {
   const f = inp.dataset.f, tr = inp.closest('tr'), en = entById(tr.dataset.id);
   if (!en) return;
   const wasBlank = isBlank(en);
+  { const m = limFieldGate(en, f, inp.value, true); if (m) { revertField(inp, en); toast(m); return; } }
   const ok = setValue(en, f, inp.value);
   if (f==='date') { inp.classList.toggle('bad', !ok); if (!ok) return; }
 
@@ -3161,7 +3228,7 @@ function applyField(inp, commit) {
     else if (f==='shift') inp.value = en.shift;
     else if (f==='machine') inp.value = en.machine||'';
   }
-  if (!isBlank(en)) { if (wasBlank) autofill(en); else if (!en.date && f!=='date') en.date = today(); }
+  if (!isBlank(en)) { if (wasBlank) { autofill(en); limNew(en.id); } else if (!en.date && f!=='date') en.date = today(); }
   syncRow(tr, en, inp);
   if (f==='date' || f==='shift' || f==='team' || wasBlank) refreshSeps();
   afterChange();
@@ -3186,10 +3253,12 @@ function commitTarget(inp) {
   const tr = inp.closest('tr'), en = entById(tr.dataset.id);
   if (activeTarget===inp) activeTarget = null;
   if (en && inp.dataset.touched==='1') {
-    const wasBlank = isBlank(en);
-    setValue(en, 'target', inp.value.trim()===''?'0':inp.value);
+    const wasBlank = isBlank(en), tv = inp.value.trim()===''?'0':inp.value;
+    if (!can('hedef')) { inp.dataset.touched = ''; updateTargetCells(); return; }
+    { const m = limFieldGate(en, 'target', tv, true); if (m) { inp.dataset.touched = ''; toast(m); updateTargetCells(); return; } }
+    setValue(en, 'target', tv);
     inp.dataset.touched = '';
-    if (wasBlank && !isBlank(en)) { autofill(en); syncRow(tr, en, null); refreshSeps(); }
+    if (wasBlank && !isBlank(en)) { autofill(en); limNew(en.id); syncRow(tr, en, null); refreshSeps(); }
     afterChange(); checkAlarms();
     if (spareCount()<10) appendSpareDom();
   } else updateTargetCells();
@@ -3290,6 +3359,14 @@ body.addEventListener('paste', e=>{
   const lines = clean.split('\n');
   const idx = S.entries.findIndex(x=>x.id===inp.closest('tr').dataset.id);
   const c0 = FIELDS.indexOf(inp.dataset.f);
+  if (!isAdm()) {
+    const tm = todayMonth(), exist = [];
+    for (let r = 0; r < lines.length; r++) { const en = S.entries[idx + r]; if (en && !isBlank(en)) exist.push(en.id); }
+    const m = limEditGate(exist, false);
+    if (m) { toast(m); return; }
+    for (const ln of lines) { const cs = ln.split('\t'); for (let k = 0; k < cs.length; k++) if (FIELDS[c0 + k] === 'date') { const d = parseDate(cs[k].trim()); if (d && getMonthKey(d) < tm) { toast('Önceki aylara kayıt girilemez.'); return; } } }
+    limEditGate(exist, true);
+  }
   while (S.entries.length < idx+lines.length+25) S.entries.push(newEntry());
   lines.forEach((ln, r)=>{
     const en = S.entries[idx+r], wasBlank = isBlank(en);
@@ -3298,7 +3375,7 @@ body.addEventListener('paste', e=>{
       setValue(en, f, v.trim());
       if (f==='code') { const p = prodByCode(en.code) || uniqueContains(en.code); if (p) en.code = p.code; }
     });
-    if (wasBlank && !isBlank(en)) autofill(en);
+    if (wasBlank && !isBlank(en)) { autofill(en); limNew(en.id); }
   });
   save(); renderAll(); initAlarmed();
   logAction('üretim_kaydet', lines.length + ' satır yapıştırıldı');
@@ -3313,11 +3390,29 @@ body.addEventListener('click', async e=>{
     try { pk.showPicker(); } catch(x) { pk.focus(); pk.click(); }
     return;
   }
+  const ib = e.target.closest('button[data-act=rowins]');
+  if (ib) {
+    if (denied('takipYaz')) return;
+    const tr = ib.closest('tr'), id = tr.dataset.id, i0 = S.entries.findIndex(x=>x.id===id);
+    if (i0 < 0) return;
+    if (enLocked(S.entries[i0]) || viewLocked()) { toast('Önceki aylara satır eklenemez; yalnızca görüntülenebilir.'); return; }
+    flushGridChunks();
+    const ne = newEntry(); ne.ins = currentMonth || todayMonth();
+    S.entries.splice(i0 + 1, 0, ne);
+    tr.insertAdjacentHTML('afterend', rowHtml(ne, 0, computeInfo(currentMonth || todayMonth())));
+    body.querySelectorAll('tr[data-id]').forEach((t, k) => { t.querySelector('.rn').textContent = k + 1; });
+    refreshSeps(); applyColWidths(); roGrid();
+    const nr = body.querySelector('tr[data-id="' + ne.id + '"]');
+    const fi = nr && nr.querySelector('[data-f=machine]'); if (fi) fi.focus({preventScroll: true});
+    return;
+  }
   const b = e.target.closest('button[data-act=rowdel]'); if (!b) return;
   const id = b.closest('tr').dataset.id;
   const i = S.entries.findIndex(x=>x.id===id);
   if (i<0) return;
+  if (!isBlank(S.entries[i])) { const m = limDelGate([id], false); if (m) { toast(m); return; } }
   if (!isBlank(S.entries[i]) && !(await askYes('Satır silinsin mi?'))) return;
+  if (!isBlank(S.entries[i])) { const m = limDelGate([id], true); if (m) { toast(m); return; } }
   const e2 = S.entries[i];
   if (!isBlank(e2)) logAction('üretim_sil', (e2.machine?e2.machine+' · ':'') + (e2.code||'-') + ' — ' + fmt(e2.qty||0) + ' adet');
   const keepY = window.scrollY;
@@ -3991,7 +4086,9 @@ function copySel() {
 }
 async function deleteRows(ids, ask) {
   if (!ids.length || denied('takipYaz')) return;
+  { const m = limDelGate(ids, false); if (m) { toast(m); return; } }
   if (ask && !(await askYes(ids.length + ' satır silinsin mi?'))) return;
+  { const m = limDelGate(ids, true); if (m) { toast(m); return; } }
   const set = new Set(ids), keepY = window.scrollY;
   S.entries = S.entries.filter(e => !set.has(e.id));
   selIds.clear(); ensureSpare(25);
@@ -4014,8 +4111,9 @@ function pasteRows(txt) {
     if (en.code) { const p = prodByCode(en.code) || uniqueContains(en.code); if (p) en.code = p.code; }
     made.push(en);
   });
+  if (!isAdm() && made.some(en => en.date && getMonthKey(en.date) < todayMonth())) { toast('Önceki aylara kayıt girilemez.'); return 0; }
   S.entries.splice(pos, 0, ...made);
-  made.forEach(en => { if (!isBlank(en)) autofill(en); });
+  made.forEach(en => { if (!isBlank(en)) { autofill(en); limNew(en.id); } });
   selIds.clear(); made.forEach(en => selIds.add(en.id));
   logAction('üretim_kaydet', made.length + ' satır yapıştırıldı');
   save(); renderAll(); initAlarmed();
