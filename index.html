@@ -1631,14 +1631,24 @@ const label = s => { const m = matById(s.matId); if (isCountM(m)) return m.name 
 
 function computeInfo(monthKey) {
   const mk = monthKey || currentMonth || todayMonth();
-  const byId = new Map(), cur = {}, groups = [];
+  const byId = new Map(), groups = [];
+  /* önceki aylardan devreden hedefler: hedefi dolmamış (toplam < hedef) en son hedef, yeni hedef girilmedikçe aynen devam eder */
+  const prior = S.entries.map((e, i) => [getMonthKey(e.date), i, e]).filter(x => x[0] && x[0] < mk).sort((x, y) => x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : x[1] - y[1]);
+  let cur = {};
+  prior.forEach(([, , e]) => {
+    const k = normC(e.code); if (!k) return;
+    if (e.target > 0) cur[k] = {id: e.id, code: e.code, target: e.target, total: 0, used: false};
+    const g = cur[k]; if (g) g.total += (e.qty || 0);
+  });
+  Object.keys(cur).forEach(k => { if (cur[k].total >= cur[k].target) delete cur[k]; });
   S.entries.forEach(e => {
     if (getMonthKey(e.date) !== mk) return;
-    const k = normC(e.code); if(!k) return;
-    if (e.target>0) { const g = {id:e.id, code:e.code, target:e.target, total:0}; cur[k] = g; groups.push(g); }
+    const k = normC(e.code); if (!k) return;
+    if (e.target > 0) { const g = {id: e.id, code: e.code, target: e.target, total: 0, used: true}; cur[k] = g; groups.push(g); }
     const g = cur[k]; if (!g) return;
+    if (!g.used) { g.used = true; groups.push(g); }
     g.total += (e.qty || 0);
-    byId.set(e.id, {cum: g.total, target: g.target});
+    byId.set(e.id, {cum: g.total, target: g.target, carried: g.id !== e.id && !(e.target > 0)});
   });
   return {byId, groups};
 }
