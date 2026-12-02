@@ -2028,7 +2028,7 @@ function getFormDens() { const m = matById($('fMat').value); return m&&m.dens>0?
 function applyStockMode() {
   const c = isCountM(matById($('fMat').value));
   ['fD','fL','fW','fKg'].forEach(i => { const g = $(i).closest('.grid > div'); if (g) g.classList.toggle('hide', c); });
-  $('fQty').previousElementSibling.textContent = c ? 'Stok adedi (isteğe bağlı)' : 'Stok adedi (çubuk)';
+  $('fQty').previousElementSibling.textContent = editId ? (c ? 'Güncel stok — kalan adet' : 'Güncel stok — kalan çubuk') : (c ? 'Stok adedi (isteğe bağlı)' : 'Stok adedi (çubuk)');
   $('fWarn').previousElementSibling.textContent = c ? 'Uyarı limiti (adet, isteğe bağlı)' : 'Uyarı limiti (çubuk)';
   $('fSave').title = c ? 'Bu malzeme için çap, boy ve ağırlık gerekmez' : '';
   return c;
@@ -2065,7 +2065,7 @@ $('fCancel').onclick = () => { resetForm(); renderStocks(); };
 $('fSave').onclick = () => {
   if (denied(editId ? 'stokDuzenle' : 'stokEkle')) return;
   if (isCountM(matById($('fMat').value))) {   // adet takibi malzemesi: çap/boy/ağırlık gerekmez
-    const qty = num($('fQty').value);
+    const qty = ($('fQty').value.trim()==='' && editId) ? 0 : num($('fQty').value) + (editId ? used(stockById(editId)) : 0);   // düzenlemede girilen = güncel kalan; toplam = kalan + kullanılan
     if (qty < 0) { alert('Adet negatif olamaz.'); return; }
     const warn = $('fWarn').value.trim()==='' ? null : num($('fWarn').value);
     const rec = {d:0, l:0, w:0, wManual:false, qty, date:$('fDate').value||today(), warn, matId:$('fMat').value};
@@ -2081,8 +2081,9 @@ $('fSave').onclick = () => {
   const wManual = wTxt!=='' && num(wTxt)>0;
   const w = wManual ? num(wTxt) : calcW(d,l,dens);
   let qty;
-  if (last==='kg' && num($('fKg').value)>0) qty = num($('fKg').value)/w;
+  if (last==='kg' && num($('fKg').value)!==0 && $('fKg').value.trim()!=='') qty = num($('fKg').value)/w;
   else qty = num($('fQty').value);
+  if (editId) qty += used(stockById(editId));   // düzenlemede girilen = güncel kalan
   if (qty<0) { alert('Adet negatif olamaz.'); return; }
   const warn = $('fWarn').value.trim()==='' ? null : num($('fWarn').value);
   const rec = {d, l, w:wManual?w:0, wManual, qty, date:$('fDate').value||today(), warn, matId};
@@ -2198,7 +2199,7 @@ $('stockBody').onclick = async e => {
     $('fMat').value = s.matId && matById(s.matId) ? s.matId : '';
     $('fD').value = rnd(s.d,2); $('fL').value = rnd(s.l,2);
     $('fW').value = manualW ? rnd(s.w,3) : '';
-    $('fQty').value = rnd(s.qty,2); $('fDate').value = s.date||today();
+    $('fQty').value = (isCountS(s) && !(s.qty>0)) ? '' : rnd(s.qty - used(s),2); $('fDate').value = s.date||today();
     $('fWarn').value = s.warn!=null ? rnd(s.warn,2) : '';
     recalcForm();
     $('fTitle').textContent = 'Stok düzenle: '+label(s);
