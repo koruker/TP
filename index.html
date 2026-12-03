@@ -645,7 +645,7 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
         <div class="tw"><table>
           <thead><tr id="prodHead">
             <th data-sort="code">Ürün kodu ▾</th><th data-sort="cat">Kategori</th><th data-sort="stock">Ham malzeme</th><th data-sort="raw">Ham boy (mm)</th>
-            <th>Kullanılabilir</th><th>Kesim payı</th><th>Proses (sn)</th>
+            <th>Kullanılabilir</th><th>Kesim payı</th><th>Proses (sn) / makine</th>
             <th class="num">Çubuktan çıkan</th><th class="num" data-sort="made">Toplam üretilen</th><th class="num" data-sort="used">Toplam eksilen</th>
           </tr></thead>
           <tbody id="prodBody"></tbody>
@@ -934,6 +934,14 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
     <div class="row" style="margin-top:0"><button class="btn" id="alOk">Tamam</button></div>
   </div>
 </div>
+<div id="pmModal" class="modal hide">
+  <div class="modalCard">
+    <h3 style="margin:0 0 6px">Makineye göre süre (sn/adet): <span id="pmWho"></span></h3>
+    <div style="font-size:12px;color:var(--mut);margin-bottom:6px">Boş bırakılan makine: genel süre varsa o, yoksa 1 sn sayılır. Değişiklik yalnızca bugünden sonraki kayıtları etkiler.</div>
+    <div id="pmBox" class="permGrid" style="grid-template-columns:1fr"></div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="pmSave">Kaydet</button><button class="btn sec" id="pmCancel">Vazgeç</button></div>
+  </div>
+</div>
 <div id="permModal" class="modal hide">
   <div class="modalCard">
     <h3 style="margin:0 0 6px">Yetkiler: <span id="permWho"></span></h3>
@@ -1149,29 +1157,50 @@ function shiftSeconds(shiftName) {
   if (end <= start) end += 86400;
   return end - start;
 }
+/* Proses süresi: genel süre (p.procSec) + makineye özel süreler (p.pm). Süre değişince eski sürüm p.ph'ye alınır;
+   her kayıt kendi tarihindeki sürümle hesaplanır (geriye dönük değişmez). */
+function procFor(p, e) {
+  if (!p) return 0;
+  const d = (e && e.date) || today(), vs = [...(p.ph || []), {from: p.pFrom || '', gen: p.procSec || 0, mt: p.pm || {}}];
+  let v = vs[0]; for (const x of vs) if ((x.from || '') <= d) v = x;
+  const mt = v.mt || {}, mk = normC(e && e.machine);
+  if (mk) for (const k in mt) if (normC(k) === mk && mt[k] > 0) return mt[k];
+  if (v.gen > 0) return v.gen;
+  return Object.values(mt).some(x => x > 0) ? 1 : 0;   // yalnızca bazı makinelere süre girilmişse diğerleri 1 sn
+}
+function procEdit(p, gen, mt) {
+  const cg = p.procSec || 0, cm = p.pm || {};
+  const norm = o => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]]));
+  if (gen === cg && norm(mt) === norm(cm)) return false;
+  const hasCur = cg > 0 || Object.values(cm).some(x => x > 0), t = today();
+  if (hasCur && (p.pFrom || '') !== t) { (p.ph = p.ph || []).push({from: p.pFrom || '', gen: cg, mt: cm}); p.pFrom = t; }
+  p.procSec = gen; p.pm = mt; return true;
+}
 function entryYield(e) {
   if (!e) return null;
   if (!e.code || !e.qty) return null;
   const p = prodByCode(e.code);
-  if (!p || !p.procSec || p.procSec <= 0) return null;
+  const ps = procFor(p, e);
+  if (!p || !(ps > 0)) return null;
   if (!e.shift) return null;
   const total = shiftSeconds(e.shift);
   if (total <= 0) return null;
-  return ((e.qty * p.procSec) / total) * 100;
+  return ((e.qty * ps) / total) * 100;
 }
 function yieldTitle(e) {
   const y = entryYield(e);
   if (y === null) {
     const p = prodByCode(e.code);
     if (!p) return 'Ürün kodu tanımsız';
-    if (!p.procSec || p.procSec <= 0) return 'Proses süresi tanımsız';
+    if (!(procFor(p, e) > 0)) return 'Proses süresi tanımsız';
     if (!e.shift) return 'Vardiya saati seçilmedi';
     if (!e.qty) return 'Adet girilmedi';
     return '';
   }
   const total = shiftSeconds(e.shift);
   const p = prodByCode(e.code);
-  return `${e.qty} × ${p.procSec} sn = ${(e.qty*p.procSec).toFixed(1)} sn / ${total} sn = %${y.toFixed(1)}`;
+  const ps = procFor(p, e);
+  return `${e.qty} × ${ps} sn${e.machine ? ' (' + e.machine + ')' : ''} = ${(e.qty*ps).toFixed(1)} sn / ${total} sn = %${y.toFixed(1)}`;
 }
 function yieldClass(y) {
   if (y === null || y === undefined) return 'na';
@@ -1452,6 +1481,8 @@ function normalize(j) {
 
   j.products.forEach(p => {
     if (typeof p.procSec !== 'number' || !isFinite(p.procSec) || p.procSec < 0) p.procSec = 0;
+    if (!p.pm || typeof p.pm !== 'object' || Array.isArray(p.pm)) p.pm = {};
+    if (!Array.isArray(p.ph)) p.ph = [];
   });
 
   if (!Array.isArray(j.entries)) {
@@ -2240,7 +2271,7 @@ function renderProducts() {
       <td><input data-f="raw" inputmode="decimal" value="${p.raw?rnd(p.raw,2):''}" style="width:80px"></td>
       <td><input data-f="maxLen" inputmode="decimal" value="${p.maxLen!=null&&p.maxLen>0?rnd(p.maxLen,2):''}" placeholder="çubuk" style="width:90px"></td>
       <td><input data-f="kerf" inputmode="decimal" value="${p.kerf!=null?rnd(p.kerf,2):''}" placeholder="${rnd(S.settings.kerf||0,2)}" style="width:70px"></td>
-      <td><input data-f="procSec" inputmode="decimal" value="${p.procSec?rnd(p.procSec,2):''}" placeholder="sn" style="width:70px"></td>
+      <td><input data-f="procSec" inputmode="decimal" value="${p.procSec?rnd(p.procSec,2):''}" placeholder="genel sn" style="width:70px" title="Genel süre (makineye özel süre yoksa)"> <button class="btn sm sec" data-act="pmach" title="Makineye göre süre">⚙${Object.values(p.pm||{}).filter(x=>x>0).length||''}</button></td>
       <td class="num" data-c="parts"></td>
       <td class="num" data-c="made"></td>
       <td class="num" data-c="use"></td>
@@ -2271,7 +2302,7 @@ $('prodBody').addEventListener('input', e=>{
   if (f==='raw') p.raw = num(e.target.value);
   else if (f==='maxLen') { const v = e.target.value.trim(); p.maxLen = v===''?null:Math.max(0,num(v)); }
   else if (f==='kerf') { const v = e.target.value.trim(); p.kerf = v===''?null:Math.max(0,num(v)); }
-  else if (f==='procSec') p.procSec = Math.max(0, num(e.target.value));
+  else if (f==='procSec') procEdit(p, Math.max(0, num(e.target.value)), p.pm || {});
   else if (f==='cat') { p.cat = e.target.value.trim(); save(); if (V2READY) { clearTimeout(window._catT); window._catT = setTimeout(updateCatUi, 300); } return; }
   else return;
   afterChange();
@@ -2285,12 +2316,26 @@ $('prodBody').addEventListener('click', async e=>{
   const b = e.target.closest('button'); if (!b) return;
   if (denied('urunDuzenle')) return;
   const p = prodById(b.closest('tr[data-id]').dataset.id); if (!p) return;
+  if (b.dataset.act === 'pmach') { openProcMach(p); return; }
+  if (b.dataset.act !== 'pdel') return;
   if ((await askYes(p.code+' ürün kodu silinsin mi?'))) {
     logAction('ürün_sil', p.code);
     S.products = S.products.filter(x=>x!==p);
     save(); renderAll(); initAlarmed();
   }
 });
+function openProcMach(p) {
+  const m = $('pmModal'), ms = [...new Set([...(S.machines || []), ...Object.keys(p.pm || {})])];
+  $('pmWho').textContent = p.code;
+  $('pmBox').innerHTML = ms.length ? ms.map(k => `<label class="chk" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span>${esc(k)}</span><input data-m="${esc(k)}" inputmode="decimal" placeholder="sn" style="width:90px" value="${(p.pm || {})[k] > 0 ? rnd(p.pm[k], 2) : ''}"></label>`).join('') : '<div style="color:var(--mut)">Önce Ayarlar › Makineler bölümünden makine ekleyin.</div>';
+  m.classList.remove('hide');
+  $('pmCancel').onclick = () => m.classList.add('hide');
+  $('pmSave').onclick = () => {
+    const mt = {}; $('pmBox').querySelectorAll('input[data-m]').forEach(i => { const v = num(i.value); if (v > 0) mt[i.dataset.m] = v; });
+    if (procEdit(p, p.procSec || 0, mt)) { logAction('ürün_düzenle', p.code + ' makine süreleri: ' + (Object.entries(mt).map(([k, v]) => k + '=' + v + 'sn').join(', ') || 'yok')); save(); renderProducts(); afterChange(); }
+    m.classList.add('hide');
+  };
+}
 $('pAdd').onclick = async () => {
   if (denied('urunEkle')) return;
   const code = $('pCode').value.trim(), sid = $('pStock').value, raw = num($('pRaw').value);
@@ -3544,10 +3589,10 @@ function verimGroups(entries, groupBy) {
 
   entries.forEach(e => {
     const p = prodByCode(e.code);
-    if (!p || !p.procSec || p.procSec <= 0) return;
+    const ps = p ? procFor(p, e) : 0; if (!(ps > 0)) return;
     const shr = shiftSeconds(e.shift);
     if (shr <= 0) return;
-    const pros = (e.qty||0) * p.procSec;
+    const pros = (e.qty||0) * ps;
 
     if (groupBy === 'op') {
       const ops = String(e.op||'').split(',').map(x=>x.trim()).filter(Boolean);
@@ -3582,10 +3627,10 @@ function renderVerim() {
   let totalPros = 0, totalShift = 0;
   entries.forEach(e => {
     const p = prodByCode(e.code);
-    if (!p || !p.procSec || p.procSec <= 0) return;
+    const ps = p ? procFor(p, e) : 0; if (!(ps > 0)) return;
     const shr = shiftSeconds(e.shift);
     if (shr <= 0) return;
-    totalPros += (e.qty||0) * p.procSec;
+    totalPros += (e.qty||0) * ps;
     totalShift += shr;
   });
   const avgY = totalShift > 0 ? (totalPros/totalShift)*100 : null;
@@ -3684,10 +3729,10 @@ function renderVerimTrend(groupBy) {
       let pros = 0, shr = 0;
       eList.forEach(e => {
         const p = prodByCode(e.code);
-        if (!p || !p.procSec || p.procSec <= 0) return;
+        const ps = p ? procFor(p, e) : 0; if (!(ps > 0)) return;
         const s = shiftSeconds(e.shift);
         if (s <= 0) return;
-        pros += (e.qty||0) * p.procSec;
+        pros += (e.qty||0) * ps;
         shr += s;
       });
       const y = shr > 0 ? (pros/shr)*100 : null;
