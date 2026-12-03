@@ -134,12 +134,14 @@ body:not(.is-adm) .adm{display:none!important}
 table.xl{border-collapse:collapse;table-layout:fixed;min-width:900px;width:100%}
 table.xl th,table.xl td{border:1px solid #c5cdd9;padding:0;white-space:nowrap;background:#fff}
 table.xl th{background:#e9edf3;padding:6px 8px;font-size:calc(var(--fs)*.86);color:#3b4656;text-align:left;position:relative;overflow:visible}
-table.xl td.rn .durbtn{border:0;background:transparent;color:#9aa5b5;font-size:inherit;padding:0 0 0 3px;cursor:pointer}
-table.xl td.rn .durbtn:hover{color:#d97706}
-table.xl td.rn .durbtn.has{color:#d97706;font-weight:700}
-table.xl tr.sel td.rn .durbtn{color:#fff}
+table.xl td.du{padding:0;text-align:center;background:#f3f5f9}
+table.xl .durbtn{border:0;background:transparent;color:#6b7686;font-size:calc(var(--fs)*.95);height:var(--rh);width:100%;padding:0;cursor:pointer;white-space:nowrap}
+table.xl .durbtn .pz{display:inline-block;width:3px;height:.95em;background:currentColor;box-shadow:6px 0 currentColor;margin:0 9px 0 0;vertical-align:-.12em;border-radius:1px}
+table.xl .durbtn b{font-weight:700;font-size:.9em}
+table.xl .durbtn:hover{color:#d97706;background:#fff4e0}
+table.xl .durbtn.has{color:#b45309;font-weight:700;background:#fff1d6}
 .np-takipYaz .durbtn{display:none}
-table.xl td.rn{white-space:nowrap;background:#e9edf3;color:#7a8696;text-align:center;font-size:calc(var(--fs)*.86);cursor:pointer;user-select:none}
+table.xl td.rn{background:#e9edf3;color:#7a8696;text-align:center;font-size:calc(var(--fs)*.86);cursor:pointer;user-select:none}
 table.xl tr.sel td,table.xl tr.sel td input{background:#dbeafe!important}
 table.xl tr.sel td.rn{background:#1976d2!important;color:#fff}
 #selAllTh{cursor:pointer;text-align:center}
@@ -443,8 +445,9 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
     <div id="selBar" class="hide"><b id="selCount"></b><button class="btn sm sec" id="selCopy">📋 Kopyala</button><button class="btn sm sec" id="selCut">✂ Kes</button><button class="btn sm sec" id="selPaste">📥 Yapıştır</button><button class="btn sm del" id="selDel">🗑 Seçilenleri sil</button><button class="btn sm sec" id="selClear">Seçimi kaldır</button><span style="flex-basis:100%;height:0"></span><b>Toplu değiştir:</b><select id="bulkField" style="width:auto"><option value="machine">Makine</option><option value="code">Ürün kodu</option><option value="qty">Adet</option><option value="date">Tarih</option><option value="shift">Vardiya Saati</option><option value="team">Vardiya</option><option value="op">Operatör</option><option value="note">Açıklama</option></select><input id="bulkVal" data-f="machine" placeholder="yeni değer" autocomplete="off" style="width:200px"><button class="btn sm" id="bulkApply">Seçililere uygula</button><span class="hint" style="margin:0">Satır no'ya tıkla · hücreye Shift/Ctrl+tık: o kolonda çoklu seç · Ctrl+C/X/V · Delete</span></div>
 <div class="tw"><table class="xl">
       <colgroup>
+        <col data-col="dur" style="width:54px">
         <col data-col="target" style="width:112px">
-        <col data-col="rn" style="width:64px">
+        <col data-col="rn" style="width:40px">
         <col data-col="machine" style="width:130px">
         <col data-col="code" style="width:150px">
         <col data-col="qty" style="width:80px">
@@ -459,6 +462,7 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
         <col data-col="x" style="width:54px">
       </colgroup>
       <thead><tr>
+        <th title="Duruş gir">Duruş</th>
         <th>Hedef / Tamam</th>
         <th id="selAllTh" title="Tümünü seç">☑</th>
         <th>Makine</th>
@@ -1193,7 +1197,7 @@ function procEdit(p, gen, mt) {
 }
 const durMin = e => (e && Array.isArray(e.dur)) ? e.dur.reduce((a, x) => a + (+x.m > 0 ? +x.m : 0), 0) : 0;
 const availSeconds = e => Math.max(0, shiftSeconds(e.shift) - durMin(e) * 60);   // vardiya süresi − duruşlar
-const durBtnHtml = e => '⏸' + (durMin(e) > 0 ? ' ' + Math.round(durMin(e)) : '');
+const durBtnHtml = e => '<i class="pz"></i>' + (durMin(e) > 0 ? '<b>' + Math.round(durMin(e)) + '</b>' : '');
 function entryYield(e) {
   if (!e) return null;
   if (!e.code || !e.qty) return null;
@@ -1236,7 +1240,7 @@ function visibleColCount() {
   const isAdmin = currentUser && currentUser.role === 'admin';
   const hid = V2READY ? hiddenCols() : new Set();
   const showV = canYield() && !hid.has('ver');
-  return 14 - (showV ? 0 : 1) - COLDEFS_N(hid);
+  return 15 - (showV ? 0 : 1) - COLDEFS_N(hid);
 }
 function applyYieldVisibility() {
   const isAdmin = currentUser && currentUser.role === 'admin';
@@ -1251,7 +1255,7 @@ function COLDEFS_N(hid) { let n = 0; hid.forEach(k => { if (k !== 'ver') n++; })
    KOLON GENİŞLİKLERİ
    =========================================================== */
 const DEFAULT_COL_WIDTHS = {
-  target: 112, rn: 64, machine: 130, code: 150, qty: 80, date: 150,
+  dur: 54, target: 112, rn: 40, machine: 130, code: 150, qty: 80, date: 150,
   day: 100, shift: 125, team: 150, op: 220, ver: 90, note: 200, use: 185, x: 54
 };
 
@@ -3076,8 +3080,9 @@ function rowHtml(e, i, info) {
   const inf = info ? info.byId.get(e.id) : null;
   const bad = e.code && !prodByCode(e.code) ? 'bad' : '';
   return `<tr data-id="${e.id}"${selIds.has(e.id)?' class="sel"':''}>
+    <td class="du"><button class="durbtn${durMin(e)>0?' has':''}" data-act="dur" title="Duruş gir" tabindex="-1">${durBtnHtml(e)}</button></td>
     <td class="tg ${tgClass(e,inf)}"><input data-f="target" inputmode="numeric" autocomplete="off" value="${tgText(inf)}" title="${esc(tgTitle(inf))}"></td>
-    <td class="rn" title="Satırı seç">${i+1}<button class="durbtn${durMin(e)>0?' has':''}" data-act="dur" title="Duruş gir" tabindex="-1">${durBtnHtml(e)}</button></td>
+    <td class="rn" title="Satırı seç">${i+1}</td>
     <td class="cd"><input data-f="machine" value="${esc(e.machine||'')}" autocomplete="off"></td>
     <td class="cd"><input data-f="code" value="${esc(e.code)}" autocomplete="off" class="${bad}"></td>
     <td><input data-f="qty" inputmode="numeric" value="${e.qty||''}"></td>
@@ -4302,8 +4307,8 @@ $('selDel').onclick = () => deleteRows(selIdsOrdered(), true);
 $('selClear').onclick = () => { selIds.clear(); applySel(); };
 
 /* -- 4) Üretim Takip kolonlarını seçme / gizleme -- */
-const COLDEFS = [['target', 'Hedef / Tamam', 0], ['machine', 'Makine', 2], ['code', 'Ürün kodu', 3], ['qty', 'Adet', 4], ['date', 'Tarih', 5], ['day', 'Gün', 6],
-  ['shift', 'Vardiya Saati', 7], ['team', 'Vardiya', 8], ['op', 'Operatör(ler)', 9], ['ver', 'Verim', 10], ['note', 'Açıklama', 11], ['use', 'Stoktan eksilen', 12]];
+const COLDEFS = [['target', 'Hedef / Tamam', 1], ['machine', 'Makine', 3], ['code', 'Ürün kodu', 4], ['qty', 'Adet', 5], ['date', 'Tarih', 6], ['day', 'Gün', 7],
+  ['shift', 'Vardiya Saati', 8], ['team', 'Vardiya', 9], ['op', 'Operatör(ler)', 10], ['ver', 'Verim', 11], ['note', 'Açıklama', 12], ['use', 'Stoktan eksilen', 13]];
 const hiddenCols = () => new Set(S && S.settings && Array.isArray(S.settings.hiddenCols) ? S.settings.hiddenCols.filter(k => k !== 'ver') : []);   // Verim sütununun görünürlüğü yalnızca yetkiyle belirlenir
 function applyColVisibility() {
   const hid = hiddenCols();
