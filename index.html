@@ -134,7 +134,12 @@ body:not(.is-adm) .adm{display:none!important}
 table.xl{border-collapse:collapse;table-layout:fixed;min-width:900px;width:100%}
 table.xl th,table.xl td{border:1px solid #c5cdd9;padding:0;white-space:nowrap;background:#fff}
 table.xl th{background:#e9edf3;padding:6px 8px;font-size:calc(var(--fs)*.86);color:#3b4656;text-align:left;position:relative;overflow:visible}
-table.xl td.rn{background:#e9edf3;color:#7a8696;text-align:center;font-size:calc(var(--fs)*.86);cursor:pointer;user-select:none}
+table.xl td.rn .durbtn{border:0;background:transparent;color:#9aa5b5;font-size:inherit;padding:0 0 0 3px;cursor:pointer}
+table.xl td.rn .durbtn:hover{color:#d97706}
+table.xl td.rn .durbtn.has{color:#d97706;font-weight:700}
+table.xl tr.sel td.rn .durbtn{color:#fff}
+.np-takipYaz .durbtn{display:none}
+table.xl td.rn{white-space:nowrap;background:#e9edf3;color:#7a8696;text-align:center;font-size:calc(var(--fs)*.86);cursor:pointer;user-select:none}
 table.xl tr.sel td,table.xl tr.sel td input{background:#dbeafe!important}
 table.xl tr.sel td.rn{background:#1976d2!important;color:#fff}
 #selAllTh{cursor:pointer;text-align:center}
@@ -439,7 +444,7 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
 <div class="tw"><table class="xl">
       <colgroup>
         <col data-col="target" style="width:112px">
-        <col data-col="rn" style="width:40px">
+        <col data-col="rn" style="width:64px">
         <col data-col="machine" style="width:130px">
         <col data-col="code" style="width:150px">
         <col data-col="qty" style="width:80px">
@@ -934,6 +939,16 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
     <div class="row" style="margin-top:0"><button class="btn" id="alOk">Tamam</button></div>
   </div>
 </div>
+<div id="durModal" class="modal hide">
+  <div class="modalCard">
+    <h3 style="margin:0 0 4px">Duruş: <span id="durWho"></span></h3>
+    <div id="durInfo" style="font-size:12px;color:var(--mut);margin-bottom:6px"></div>
+    <div id="durBox"></div>
+    <div class="row" style="margin-top:6px"><button class="btn sec sm" type="button" id="durAdd">+ Duruş ekle</button></div>
+    <div id="durErr" style="color:var(--red);font-size:12px;min-height:16px;margin-top:4px"></div>
+    <div class="row" style="margin-top:6px"><button class="btn" id="durSave">Kaydet</button><button class="btn sec" id="durCancel">Vazgeç</button></div>
+  </div>
+</div>
 <div id="pmModal" class="modal hide">
   <div class="modalCard">
     <h3 style="margin:0 0 6px">Makineye göre süre (sn/adet): <span id="pmWho"></span></h3>
@@ -1176,6 +1191,9 @@ function procEdit(p, gen, mt) {
   if (hasCur && (p.pFrom || '') !== t) { (p.ph = p.ph || []).push({from: p.pFrom || '', gen: cg, mt: cm}); p.pFrom = t; }
   p.procSec = gen; p.pm = mt; return true;
 }
+const durMin = e => (e && Array.isArray(e.dur)) ? e.dur.reduce((a, x) => a + (+x.m > 0 ? +x.m : 0), 0) : 0;
+const availSeconds = e => Math.max(0, shiftSeconds(e.shift) - durMin(e) * 60);   // vardiya süresi − duruşlar
+const durBtnHtml = e => '⏸' + (durMin(e) > 0 ? ' ' + Math.round(durMin(e)) : '');
 function entryYield(e) {
   if (!e) return null;
   if (!e.code || !e.qty) return null;
@@ -1183,7 +1201,7 @@ function entryYield(e) {
   const ps = procFor(p, e);
   if (!p || !(ps > 0)) return null;
   if (!e.shift) return null;
-  const total = shiftSeconds(e.shift);
+  const total = availSeconds(e);
   if (total <= 0) return null;
   return ((e.qty * ps) / total) * 100;
 }
@@ -1197,10 +1215,10 @@ function yieldTitle(e) {
     if (!e.qty) return 'Adet girilmedi';
     return '';
   }
-  const total = shiftSeconds(e.shift);
+  const total = availSeconds(e);
   const p = prodByCode(e.code);
   const ps = procFor(p, e);
-  return `${e.qty} × ${ps} sn${e.machine ? ' (' + e.machine + ')' : ''} = ${(e.qty*ps).toFixed(1)} sn / ${total} sn = %${y.toFixed(1)}`;
+  return `${e.qty} × ${ps} sn${e.machine ? ' (' + e.machine + ')' : ''} = ${(e.qty*ps).toFixed(1)} sn / ${total} sn = %${y.toFixed(1)}${durMin(e) > 0 ? ' (vardiya − ' + Math.round(durMin(e)) + ' dk duruş)' : ''}`;
 }
 function yieldClass(y) {
   if (y === null || y === undefined) return 'na';
@@ -1233,8 +1251,8 @@ function COLDEFS_N(hid) { let n = 0; hid.forEach(k => { if (k !== 'ver') n++; })
    KOLON GENİŞLİKLERİ
    =========================================================== */
 const DEFAULT_COL_WIDTHS = {
-  target: 112, rn: 40, machine: 130, code: 150, qty: 80, date: 150,
-  day: 100, shift: 125, team: 150, op: 220, ver: 90, note: 200, use: 185, x: 36
+  target: 112, rn: 64, machine: 130, code: 150, qty: 80, date: 150,
+  day: 100, shift: 125, team: 150, op: 220, ver: 90, note: 200, use: 185, x: 54
 };
 
 function visibleColKeys() {
@@ -2324,6 +2342,61 @@ $('prodBody').addEventListener('click', async e=>{
     save(); renderAll(); initAlarmed();
   }
 });
+function parseHM(v) {
+  v = String(v || '').trim().replace('.', ':'); if (!v) return null;
+  let m = v.match(/^(\d{1,2}):(\d{2})$/) || v.match(/^(\d{1,2})(\d{2})$/) || v.match(/^(\d{1,2})$/);
+  if (!m) return null; const h = +m[1], mi = m[2] ? +m[2] : 0; if (h > 23 || mi > 59) return null;
+  return String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0');
+}
+const hmMin = t => +t.slice(0, 2) * 60 + +t.slice(3);
+const minHM = n => { n = ((Math.round(n) % 1440) + 1440) % 1440; return String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0'); };
+function openDur(id) {
+  if (denied('takipYaz')) return;
+  const en = entById(id); if (!en) return;
+  if (isBlank(en)) { toast('Önce satırı doldurun.'); return; }
+  if (enLocked(en)) { toast('Önceki ayların satırları yalnızca görüntülenebilir.'); return; }
+  const m = $('durModal'), box = $('durBox');
+  $('durWho').textContent = (en.machine ? en.machine + ' · ' : '') + (en.code || '-') + ' · ' + (en.shift || 'vardiya yok');
+  const rowH = x => `<div class="durRow row" style="gap:6px;margin:3px 0;align-items:center"><input data-k="s" placeholder="başl. ss:dd" maxlength="5" style="width:84px" value="${esc(x.s || '')}"><input data-k="e" placeholder="bitiş ss:dd" maxlength="5" style="width:84px" value="${esc(x.e || '')}"><input data-k="m" inputmode="decimal" placeholder="dk" style="width:64px" value="${x.m > 0 ? rnd(x.m, 2) : ''}"><span style="color:var(--mut)">dk</span><button class="btn sm del" type="button" data-k="x" title="Sil">✕</button></div>`;
+  const list = (Array.isArray(en.dur) && en.dur.length) ? en.dur : [{}];
+  box.innerHTML = list.map(rowH).join('');
+  const total = shiftSeconds(en.shift) / 60;
+  const info = () => {
+    let t = 0; box.querySelectorAll('.durRow').forEach(r => { const v = num(r.querySelector('[data-k=m]').value); if (v > 0) t += v; });
+    $('durInfo').textContent = total > 0 ? `Vardiya ${rnd(total, 1)} dk · duruş ${rnd(t, 1)} dk · çalışma ${rnd(Math.max(0, total - t), 1)} dk (verim buna göre hesaplanır)` : 'Bu satırda vardiya saati yok; verim hesaplanamaz.';
+    return t;
+  };
+  box.oninput = box.onchange = ev => {
+    const r = ev.target.closest('.durRow'); if (!r) return;
+    const S_ = r.querySelector('[data-k=s]'), E_ = r.querySelector('[data-k=e]'), M_ = r.querySelector('[data-k=m]'), k = ev.target.dataset.k;
+    if (ev.type === 'change' && (k === 's' || k === 'e')) { const t = parseHM(ev.target.value); if (t) ev.target.value = t; }
+    if (k === 's' || k === 'e') { const a = parseHM(S_.value), b = parseHM(E_.value); if (a && b) M_.value = rnd(((hmMin(b) - hmMin(a)) + 1440) % 1440, 2); }
+    else if (k === 'm' && ev.type === 'change') { const a = parseHM(S_.value), d = num(M_.value); if (a && d > 0) E_.value = minHM(hmMin(a) + d); }
+    info();
+  };
+  box.onclick = ev => { const b = ev.target.closest('[data-k=x]'); if (!b) return; b.closest('.durRow').remove(); if (!box.querySelector('.durRow')) box.insertAdjacentHTML('beforeend', rowH({})); info(); };
+  $('durAdd').onclick = () => { box.insertAdjacentHTML('beforeend', rowH({})); const l = box.querySelectorAll('.durRow'); l[l.length - 1].querySelector('input').focus(); };
+  $('durCancel').onclick = () => m.classList.add('hide');
+  $('durSave').onclick = () => {
+    const out = []; let err = '';
+    box.querySelectorAll('.durRow').forEach(r => {
+      const s0 = r.querySelector('[data-k=s]').value.trim(), e0 = r.querySelector('[data-k=e]').value.trim(), d = num(r.querySelector('[data-k=m]').value);
+      if (!s0 && !e0 && !(d > 0)) return;
+      const a = s0 ? parseHM(s0) : null, b = e0 ? parseHM(e0) : null;
+      if ((s0 && !a) || (e0 && !b)) { err = 'Saat biçimi hatalı (örn. 09:30).'; return; }
+      if (!(d > 0)) { err = 'Her duruş için dakika girilmeli (ya da başlangıç ve bitiş saati).'; return; }
+      const o = {m: Math.round(d * 100) / 100}; if (a) o.s = a; if (b) o.e = b; out.push(o);
+    });
+    const t = out.reduce((x, y) => x + y.m, 0);
+    if (!err && total > 0 && t >= total) err = 'Toplam duruş vardiya süresinden (' + rnd(total, 1) + ' dk) küçük olmalı.';
+    if (err) { $('durErr').textContent = err; return; }
+    const g = limEditGate([en.id], true); if (g) { $('durErr').textContent = g; return; }
+    if (out.length) en.dur = out; else delete en.dur;
+    logAction('üretim_kaydet', (en.machine ? en.machine + ' · ' : '') + (en.code || '-') + ' duruş: ' + (out.length ? out.map(x => (x.s && x.e ? x.s + '-' + x.e + ' ' : '') + x.m + ' dk').join(', ') : 'yok'));
+    m.classList.add('hide'); afterChange();
+  };
+  $('durErr').textContent = ''; info(); m.classList.remove('hide');
+}
 function openProcMach(p) {
   const m = $('pmModal'), ms = [...new Set([...(S.machines || []), ...Object.keys(p.pm || {})])];
   $('pmWho').textContent = p.code;
@@ -3004,7 +3077,7 @@ function rowHtml(e, i, info) {
   const bad = e.code && !prodByCode(e.code) ? 'bad' : '';
   return `<tr data-id="${e.id}"${selIds.has(e.id)?' class="sel"':''}>
     <td class="tg ${tgClass(e,inf)}"><input data-f="target" inputmode="numeric" autocomplete="off" value="${tgText(inf)}" title="${esc(tgTitle(inf))}"></td>
-    <td class="rn" title="Satırı seç">${i+1}</td>
+    <td class="rn" title="Satırı seç">${i+1}<button class="durbtn${durMin(e)>0?' has':''}" data-act="dur" title="Duruş gir" tabindex="-1">${durBtnHtml(e)}</button></td>
     <td class="cd"><input data-f="machine" value="${esc(e.machine||'')}" autocomplete="off"></td>
     <td class="cd"><input data-f="code" value="${esc(e.code)}" autocomplete="off" class="${bad}"></td>
     <td><input data-f="qty" inputmode="numeric" value="${e.qty||''}"></td>
@@ -3144,6 +3217,7 @@ function updateEntryRows() {
     const e = entById(tr.dataset.id); if (!e) return;
     const useCell = tr.querySelector('[data-c=use]');
     if (useCell) useCell.innerHTML = entryUseText(e);
+    const db = tr.querySelector('.durbtn'); if (db) { db.innerHTML = durBtnHtml(e); db.classList.toggle('has', durMin(e) > 0); }
     const codeInp = tr.querySelector('[data-f=code]');
     if (codeInp) codeInp.classList.toggle('bad', !!e.code && !prodByCode(e.code));
     const ver = tr.querySelector('[data-c=ver]');
@@ -3446,6 +3520,8 @@ body.addEventListener('click', async e=>{
     try { pk.showPicker(); } catch(x) { pk.focus(); pk.click(); }
     return;
   }
+  const db0 = e.target.closest('button[data-act=dur]');
+  if (db0) { openDur(db0.closest('tr').dataset.id); return; }
   const ib = e.target.closest('button[data-act=rowins]');
   if (ib) {
     if (denied('takipYaz')) return;
@@ -3590,7 +3666,7 @@ function verimGroups(entries, groupBy) {
   entries.forEach(e => {
     const p = prodByCode(e.code);
     const ps = p ? procFor(p, e) : 0; if (!(ps > 0)) return;
-    const shr = shiftSeconds(e.shift);
+    const shr = availSeconds(e);
     if (shr <= 0) return;
     const pros = (e.qty||0) * ps;
 
@@ -3628,7 +3704,7 @@ function renderVerim() {
   entries.forEach(e => {
     const p = prodByCode(e.code);
     const ps = p ? procFor(p, e) : 0; if (!(ps > 0)) return;
-    const shr = shiftSeconds(e.shift);
+    const shr = availSeconds(e);
     if (shr <= 0) return;
     totalPros += (e.qty||0) * ps;
     totalShift += shr;
@@ -3730,7 +3806,7 @@ function renderVerimTrend(groupBy) {
       eList.forEach(e => {
         const p = prodByCode(e.code);
         const ps = p ? procFor(p, e) : 0; if (!(ps > 0)) return;
-        const s = shiftSeconds(e.shift);
+        const s = availSeconds(e);
         if (s <= 0) return;
         pros += (e.qty||0) * ps;
         shr += s;
@@ -4177,6 +4253,7 @@ function pasteRows(txt) {
   return made.length;
 }
 body.addEventListener('click', e => {
+  if (e.target.closest('.durbtn')) return;
   const rn = e.target.closest('td.rn'); if (!rn) return;
   const tr = rn.closest('tr'), id = tr.dataset.id;
   if (e.shiftKey && selAnchor) {
@@ -4785,7 +4862,7 @@ async function cloudToken() {
 const FB_COLL = {malzemeler: 'materials', stoklar: 'stocks', urunler: 'products', vardiyaSaatleri: 'shiftPatterns', ekipler: 'shiftTeams'};
 const FB_COLLS = new Set(Object.keys(FB_COLL).concat('kullanicilar'));
 const FB_KNOWN = new Set(['settings', 'materials', 'stocks', 'products', 'machines', 'shiftPatterns', 'shiftTeams', 'entries']);
-const E2F = {target: 'hedef', machine: 'makine', code: 'kod', qty: 'adet', date: 'tarih', shift: 'vardiya', team: 'ekip', op: 'operator', note: 'not'};
+const E2F = {target: 'hedef', machine: 'makine', code: 'kod', qty: 'adet', date: 'tarih', shift: 'vardiya', team: 'ekip', op: 'operator', note: 'not', dur: 'durus'};
 const F2E = Object.keys(E2F).reduce((a, k) => (a[E2F[k]] = k, a), {});
 const FB_DESC = 'Üretim Takip verisi. genel = ayarlar/stok/ürün/kullanıcı; uretim = ay ay üretim kayıtları; denetim = hareket dökümü; meta = eşitleme damgaları. Elle değiştirmeyin.';
 const fbKey = id => String(id).replace(/[.$#\[\]\/]/g, '_');
@@ -5306,7 +5383,7 @@ function applyRemoteOp(op) {
 }
 
 /* ---- değişiklik farkı → işlemler + hareket kaydı metinleri ---- */
-const ELBL = {target: 'Hedef', machine: 'Makine', code: 'Ürün kodu', qty: 'Adet', date: 'Tarih', shift: 'Vardiya', team: 'Ekip', op: 'Operatör', note: 'Açıklama'};
+const ELBL = {target: 'Hedef', machine: 'Makine', code: 'Ürün kodu', qty: 'Adet', date: 'Tarih', shift: 'Vardiya', team: 'Ekip', op: 'Operatör', note: 'Açıklama', dur: 'Duruş'};
 const SLBL = {d: 'Çap', l: 'Boy', w: 'Çubuk kg', qty: 'Adet', date: 'Son geliş', warn: 'Uyarı limiti', matId: 'Malzeme', wManual: null};
 const PLBL = {cat: 'Kategori', code: 'Kod', stockId: 'Stok', raw: 'Ham boy', maxLen: 'Maks boy', kerf: 'Kesim payı'};
 const MLBL = {name: 'Ad', dens: 'Yoğunluk', note: 'Not'};
@@ -5319,6 +5396,7 @@ function fv(c, k, v) {
   if (typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v)) return trDate(v);
   if (k === 'matId') { const m = matById(v) || (BASE && BASE.materials.find(x => x.id === v)); return m ? m.name : '—'; }
   if (k === 'stockId') { const s = stockById(v) || (BASE && BASE.stocks.find(x => x.id === v)); return s ? ((s.d || s.l) ? 'Ø' + fmt(s.d) + '×' + fmt(s.l) : label(s)) : '—'; }
+  if (k === 'dur' && Array.isArray(v)) return v.map(x => (x.s && x.e ? x.s + '-' + x.e + ' ' : '') + x.m + ' dk').join(', ');
   if (typeof v === 'number') return fmt(v, 3);
   return String(v);
 }
@@ -5337,7 +5415,7 @@ function objName(c, o) {
 }
 const entSummary = e => [e.machine, e.code || '—', e.qty ? fmt(e.qty, 0) + ' adet' : '', e.date ? trDate(e.date) : '', e.shift, e.op].filter(Boolean).join(' · ');
 const entCtx = e => (e.code || '—') + (e.date ? ' · ' + trDate(e.date) : '');
-const entFields = e => ({target: e.target, machine: e.machine, code: e.code, qty: e.qty, date: e.date, shift: e.shift, team: e.team, op: e.op, note: e.note, _t: e._t});
+const entFields = e => ({target: e.target, machine: e.machine, code: e.code, qty: e.qty, date: e.date, shift: e.shift, team: e.team, op: e.op, note: e.note, dur: e.dur, _t: e._t});
 
 function diffOps() {
   const ops = [], logs = [];
