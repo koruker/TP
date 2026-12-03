@@ -137,7 +137,8 @@ table.xl th{background:#e9edf3;padding:6px 8px;font-size:calc(var(--fs)*.86);col
 table.xl td.du{padding:0;text-align:center;background:#f3f5f9}
 table.xl .durbtn{border:0;background:transparent;color:#6b7686;font-size:calc(var(--fs)*.95);height:var(--rh);width:100%;padding:0;cursor:pointer;white-space:nowrap}
 table.xl .durbtn .pz{display:inline-block;width:3px;height:.95em;background:currentColor;box-shadow:6px 0 currentColor;margin:0 9px 0 0;vertical-align:-.12em;border-radius:1px}
-table.xl .durbtn b{font-weight:700;font-size:.9em}
+table.xl .durbtn b{font-weight:700;font-size:.82em}
+table.xl .durbtn .pz{margin-right:13px!important}
 table.xl .durbtn:hover{color:#d97706;background:#fff4e0}
 table.xl .durbtn.has{color:#b45309;font-weight:700;background:#fff1d6}
 .np-takipYaz .durbtn{display:none}
@@ -445,7 +446,7 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
     <div id="selBar" class="hide"><b id="selCount"></b><button class="btn sm sec" id="selCopy">📋 Kopyala</button><button class="btn sm sec" id="selCut">✂ Kes</button><button class="btn sm sec" id="selPaste">📥 Yapıştır</button><button class="btn sm del" id="selDel">🗑 Seçilenleri sil</button><button class="btn sm sec" id="selClear">Seçimi kaldır</button><span style="flex-basis:100%;height:0"></span><b>Toplu değiştir:</b><select id="bulkField" style="width:auto"><option value="machine">Makine</option><option value="code">Ürün kodu</option><option value="qty">Adet</option><option value="date">Tarih</option><option value="shift">Vardiya Saati</option><option value="team">Vardiya</option><option value="op">Operatör</option><option value="note">Açıklama</option></select><input id="bulkVal" data-f="machine" placeholder="yeni değer" autocomplete="off" style="width:200px"><button class="btn sm" id="bulkApply">Seçililere uygula</button><span class="hint" style="margin:0">Satır no'ya tıkla · hücreye Shift/Ctrl+tık: o kolonda çoklu seç · Ctrl+C/X/V · Delete</span></div>
 <div class="tw"><table class="xl">
       <colgroup>
-        <col data-col="dur" style="width:54px">
+        <col data-col="dur" style="width:88px">
         <col data-col="target" style="width:112px">
         <col data-col="rn" style="width:40px">
         <col data-col="machine" style="width:130px">
@@ -1197,7 +1198,7 @@ function procEdit(p, gen, mt) {
 }
 const durMin = e => (e && Array.isArray(e.dur)) ? e.dur.reduce((a, x) => a + (+x.m > 0 ? +x.m : 0), 0) : 0;
 const availSeconds = e => Math.max(0, shiftSeconds(e.shift) - durMin(e) * 60);   // vardiya süresi − duruşlar
-const durBtnHtml = e => '<i class="pz"></i>' + (durMin(e) > 0 ? '<b>' + Math.round(durMin(e)) + '</b>' : '');
+const durBtnHtml = e => '<i class="pz"></i>' + (durMin(e) > 0 ? '<b>' + Math.round(durMin(e)) + ' dk</b>' : '');
 function entryYield(e) {
   if (!e) return null;
   if (!e.code || !e.qty) return null;
@@ -1255,7 +1256,7 @@ function COLDEFS_N(hid) { let n = 0; hid.forEach(k => { if (k !== 'ver') n++; })
    KOLON GENİŞLİKLERİ
    =========================================================== */
 const DEFAULT_COL_WIDTHS = {
-  dur: 54, target: 112, rn: 40, machine: 130, code: 150, qty: 80, date: 150,
+  dur: 88, target: 112, rn: 40, machine: 130, code: 150, qty: 80, date: 150,
   day: 100, shift: 125, team: 150, op: 220, ver: 90, note: 200, use: 185, x: 54
 };
 
@@ -2361,13 +2362,13 @@ function openDur(id) {
   if (enLocked(en)) { toast('Önceki ayların satırları yalnızca görüntülenebilir.'); return; }
   const m = $('durModal'), box = $('durBox');
   $('durWho').textContent = (en.machine ? en.machine + ' · ' : '') + (en.code || '-') + ' · ' + (en.shift || 'vardiya yok');
-  const rowH = x => `<div class="durRow row" style="gap:6px;margin:3px 0;align-items:center"><input data-k="s" placeholder="başl. ss:dd" maxlength="5" style="width:84px" value="${esc(x.s || '')}"><input data-k="e" placeholder="bitiş ss:dd" maxlength="5" style="width:84px" value="${esc(x.e || '')}"><input data-k="m" inputmode="decimal" placeholder="dk" style="width:64px" value="${x.m > 0 ? rnd(x.m, 2) : ''}"><span style="color:var(--mut)">dk</span><button class="btn sm del" type="button" data-k="x" title="Sil">✕</button></div>`;
+  const rowH = x => `<div class="durRow row" style="flex-wrap:nowrap;gap:6px;margin:3px 0;align-items:center"><input data-k="s" placeholder="Başlangıç" maxlength="5" style="width:104px" value="${esc(x.s || '')}"><input data-k="e" placeholder="Bitiş" maxlength="5" style="width:90px" value="${esc(x.e || '')}"><input data-k="m" inputmode="decimal" placeholder="Dakika" style="width:72px" value="${x.m > 0 ? rnd(x.m, 2) : ''}"><button class="btn sm del" type="button" data-k="x" title="Sil">✕</button></div>`;
   const list = (Array.isArray(en.dur) && en.dur.length) ? en.dur : [{}];
   box.innerHTML = list.map(rowH).join('');
   const total = shiftSeconds(en.shift) / 60;
   const info = () => {
     let t = 0; box.querySelectorAll('.durRow').forEach(r => { const v = num(r.querySelector('[data-k=m]').value); if (v > 0) t += v; });
-    $('durInfo').textContent = total > 0 ? `Vardiya ${rnd(total, 1)} dk · duruş ${rnd(t, 1)} dk · çalışma ${rnd(Math.max(0, total - t), 1)} dk (verim buna göre hesaplanır)` : 'Bu satırda vardiya saati yok; verim hesaplanamaz.';
+    $('durInfo').textContent = total > 0 ? `Saat biçimi ss:dd (örn. 09:30) · Vardiya ${rnd(total, 1)} dk · duruş ${rnd(t, 1)} dk · çalışma ${rnd(Math.max(0, total - t), 1)} dk (verim buna göre hesaplanır)` : 'Bu satırda vardiya saati yok; verim hesaplanamaz.';
     return t;
   };
   box.oninput = box.onchange = ev => {
