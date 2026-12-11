@@ -459,7 +459,7 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
         <col data-col="op" style="width:220px">
         <col data-col="ver" style="width:90px">
         <col data-col="note" style="width:200px">
-        <col data-col="use" style="width:185px">
+        <col data-col="use" style="width:225px">
         <col data-col="x" style="width:54px">
       </colgroup>
       <thead><tr>
@@ -1257,7 +1257,7 @@ function COLDEFS_N(hid) { let n = 0; hid.forEach(k => { if (k !== 'ver') n++; })
    =========================================================== */
 const DEFAULT_COL_WIDTHS = {
   dur: 88, target: 112, rn: 40, machine: 130, code: 150, qty: 80, date: 150,
-  day: 100, shift: 125, team: 150, op: 220, ver: 90, note: 200, use: 185, x: 54
+  day: 100, shift: 125, team: 150, op: 220, ver: 90, note: 200, use: 225, x: 54
 };
 
 function visibleColKeys() {
@@ -3075,7 +3075,7 @@ function entryUseText(e) {
   const pp = partsPer(s, p);
   if (pp<=0) return '<span class="warnTxt">⚠ sığmıyor</span>';
   const ub = (e.qty||0)/pp;
-  return `<b>${fmt(ub)}</b> çubuk · ${fmt(ub*bw(s))} kg`;
+  return `<span style="color:var(--mut)">Ø${fmt(s.d)}</span> · <b>${fmt(ub)}</b> çubuk · ${fmt(ub*bw(s))} kg`;
 }
 function rowHtml(e, i, info) {
   const inf = info ? info.byId.get(e.id) : null;
