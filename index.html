@@ -2447,7 +2447,7 @@ function openFire(id) {
   const per = p.raw + prodKerf(p), wmm = !cnt && st.l > 0 ? bw(st) / st.l : 0, ok3 = !cnt && per > 0 && wmm > 0, pp = partsPer(st, p);
   $('fireWho').textContent = (en.machine ? en.machine + ' · ' : '') + p.code;
   const dis = ok3 ? '' : ' disabled', disC = (!cnt && pp > 0) ? '' : ' disabled';
-  const rowH = f => { const o = {adet: '', boy: '', kg: '', cubuk: ''}; if (f && f.v > 0) o[f.u] = f.v; return `<div class="fireRow row" data-last="${f && f.v > 0 ? f.u : 'adet'}" style="flex-wrap:nowrap;gap:6px;margin:3px 0;align-items:center"><input data-k="adet" inputmode="decimal" placeholder="Adet" style="width:84px" value="${o.adet}"><input data-k="boy" inputmode="decimal" placeholder="Boy (mm)" style="width:96px" value="${o.boy}"${dis}><input data-k="kg" inputmode="decimal" placeholder="Kg" style="width:84px" value="${o.kg}"${dis}><input data-k="cubuk" inputmode="decimal" placeholder="Çubuk" style="width:84px" value="${o.cubuk}"${disC}><button class="btn sm del" type="button" data-k="x" title="Sil">✕</button></div>`; };
+  const rowH = f => { const o = {adet: '', boy: '', kg: '', cubuk: ''}; if (f && f.v > 0) o[f.u] = f.v; return `<div class="fireRow" data-last="${f && f.v > 0 ? f.u : 'adet'}" style="margin:3px 0 8px"><div class="row" style="flex-wrap:nowrap;gap:6px;align-items:center"><input data-k="adet" inputmode="decimal" placeholder="Adet" style="width:84px" value="${o.adet}"><input data-k="boy" inputmode="decimal" placeholder="Boy (mm)" style="width:96px" value="${o.boy}"${dis}><input data-k="kg" inputmode="decimal" placeholder="Kg" style="width:84px" value="${o.kg}"${dis}><input data-k="cubuk" inputmode="decimal" placeholder="Çubuk" style="width:84px" value="${o.cubuk}"${disC}><button class="btn sm del" type="button" data-k="x" title="Sil">✕</button></div><input data-k="n" placeholder="Açıklama (isteğe bağlı)" maxlength="120" style="width:100%;margin-top:4px" value="${esc(f && f.n || '')}"></div>`; };
   const partsOf = (r) => { const g = k => num(r.querySelector('[data-k=' + k + ']').value), u = r.dataset.last; return u === 'adet' ? g('adet') : u === 'cubuk' ? g('cubuk') * pp : !ok3 ? 0 : u === 'boy' ? g('boy') / per : g('kg') / (wmm * per); };
   const fill = r => {
     const parts = partsOf(r), u = r.dataset.last, set = (k, v) => { if (k !== u) r.querySelector('[data-k=' + k + ']').value = v; };
@@ -2463,13 +2463,13 @@ function openFire(id) {
   const list = fireList(en).length ? fireList(en) : [{}];
   box.innerHTML = list.map(rowH).join('');
   box.querySelectorAll('.fireRow').forEach(fill);
-  box.oninput = ev => { const r = ev.target.closest('.fireRow'); if (!r || !ev.target.dataset.k || ev.target.dataset.k === 'x') return; r.dataset.last = ev.target.dataset.k; fill(r); info(); };
+  box.oninput = ev => { const r = ev.target.closest('.fireRow'); if (!r || !ev.target.dataset.k || ev.target.dataset.k === 'x' || ev.target.dataset.k === 'n') return; r.dataset.last = ev.target.dataset.k; fill(r); info(); };
   box.onclick = ev => { const b = ev.target.closest('[data-k=x]'); if (!b) return; b.closest('.fireRow').remove(); if (!box.querySelector('.fireRow')) box.insertAdjacentHTML('beforeend', rowH({})); info(); };
   $('fireAdd').onclick = () => { box.insertAdjacentHTML('beforeend', rowH({})); const l = box.querySelectorAll('.fireRow'); l[l.length - 1].querySelector('input').focus(); };
   $('fireZero').onclick = () => {
     const rows = [...box.querySelectorAll('.fireRow')];
     let r = rows[rows.length - 1];
-    if (r && [...r.querySelectorAll('input')].some(i => i.value.trim())) { box.insertAdjacentHTML('beforeend', rowH({})); r = box.lastElementChild; }
+    if (r && [...r.querySelectorAll('input:not([data-k=n])')].some(i => i.value.trim())) { box.insertAdjacentHTML('beforeend', rowH({})); r = box.lastElementChild; }
     let others = 0; box.querySelectorAll('.fireRow').forEach(x => { if (x !== r) { const q = partsOf(x); if (q > 0) others += q; } });
     const baseBars = cnt ? remS(st) + fireParts(en) : (pp > 0 ? remS(st) + fireParts(en) / pp : 0);   // bu satırın tüm firesi hariç stok
     const need = cnt ? baseBars - others : baseBars - (pp > 0 ? others / pp : 0);
@@ -2480,11 +2480,11 @@ function openFire(id) {
   $('fireCancel').onclick = () => m.classList.add('hide');
   $('fireSave').onclick = () => {
     const out = [];
-    box.querySelectorAll('.fireRow').forEach(r => { const u = r.dataset.last, v = num(r.querySelector('[data-k=' + u + ']').value); if (v > 0) out.push({u, v}); });
+    box.querySelectorAll('.fireRow').forEach(r => { const u = r.dataset.last, v = num(r.querySelector('[data-k=' + u + ']').value); if (v > 0) { const o = {u, v}, n = r.querySelector('[data-k=n]').value.trim(); if (n) o.n = n; out.push(o); } });
     if (!out.length && !fireList(en).length) { m.classList.add('hide'); return; }
     const g = limEditGate([en.id], true); if (g) { $('fireErr').textContent = g; return; }
     if (out.length) en.fire = out; else delete en.fire;
-    logAction('üretim_kaydet', (en.machine ? en.machine + ' · ' : '') + p.code + ' fire/hurda: ' + (out.length ? out.map(x => x.v + ' ' + (x.u === 'boy' ? 'mm' : x.u === 'cubuk' ? 'çubuk' : x.u)).join(', ') : 'yok'));
+    logAction('üretim_kaydet', (en.machine ? en.machine + ' · ' : '') + p.code + ' fire/hurda: ' + (out.length ? out.map(x => x.v + ' ' + (x.u === 'boy' ? 'mm' : x.u === 'cubuk' ? 'çubuk' : x.u) + (x.n ? ' (' + x.n + ')' : '')).join(', ') : 'yok'));
     m.classList.add('hide'); afterChange();
   };
   info(); m.classList.remove('hide'); const fi = box.querySelector('input'); if (fi) fi.focus();
@@ -5493,7 +5493,7 @@ function fv(c, k, v) {
   if (typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v)) return trDate(v);
   if (k === 'matId') { const m = matById(v) || (BASE && BASE.materials.find(x => x.id === v)); return m ? m.name : '—'; }
   if (k === 'stockId') { const s = stockById(v) || (BASE && BASE.stocks.find(x => x.id === v)); return s ? ((s.d || s.l) ? 'Ø' + fmt(s.d) + '×' + fmt(s.l) : label(s)) : '—'; }
-  if (k === 'fire' && v && typeof v === 'object') return (Array.isArray(v) ? v : [v]).map(x => fmt(x.v) + ' ' + (x.u === 'boy' ? 'mm' : x.u === 'kg' ? 'kg' : x.u === 'cubuk' ? 'çubuk' : 'adet')).join(', ');
+  if (k === 'fire' && v && typeof v === 'object') return (Array.isArray(v) ? v : [v]).map(x => fmt(x.v) + ' ' + (x.u === 'boy' ? 'mm' : x.u === 'kg' ? 'kg' : x.u === 'cubuk' ? 'çubuk' : 'adet') + (x.n ? ' (' + x.n + ')' : '')).join(', ');
   if (k === 'dur' && Array.isArray(v)) return v.map(x => (x.s && x.e ? x.s + '-' + x.e + ' ' : '') + x.m + ' dk').join(', ');
   if (typeof v === 'number') return fmt(v, 3);
   return String(v);
