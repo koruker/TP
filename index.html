@@ -957,7 +957,7 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
     <div style="display:flex;gap:6px;font-size:11px;color:var(--mut);font-weight:600"><span style="width:84px">Adet</span><span style="width:96px">Boy (mm)</span><span style="width:84px">Kg</span><span style="width:84px">Çubuk</span></div>
     <div id="fireBox"></div>
     <div id="fireRem" style="margin-top:8px;font-weight:600"></div>
-    <div class="row" style="margin-top:6px"><button class="btn sec sm" type="button" id="fireAdd">+ Fire ekle</button></div>
+    <div class="row" style="margin-top:6px"><button class="btn sec sm" type="button" id="fireAdd">+ Fire ekle</button><button class="btn sec sm" type="button" id="fireZero" title="Kalan stoğun tamamını fire olarak yaz">Kalanı sıfırla</button></div>
     <div id="fireErr" style="color:var(--red);font-size:12px;min-height:16px;margin-top:4px"></div>
     <div class="row" style="margin-top:6px"><button class="btn" id="fireSave">Kaydet</button><button class="btn sec" id="fireCancel">Vazgeç</button></div>
   </div>
@@ -2456,8 +2456,8 @@ function openFire(id) {
   const info = () => {
     let t = 0; box.querySelectorAll('.fireRow').forEach(r => { const x = partsOf(r); if (x > 0) t += x; });
     $('fireErr').textContent = '';
-    { const saved = fireParts(en), d = cnt ? t - saved : (pp > 0 ? (t - saved) / pp : 0), after = remS(st) - d, u = cnt ? 'adet' : 'çubuk';
-      $('fireRem').innerHTML = 'Stokta kalan (Ø' + fmt(st.d) + '): <span style="color:' + (after < 0 ? 'var(--red)' : 'inherit') + '">' + fmt(Math.round(after * 1000) / 1000) + ' ' + u + (cnt ? '' : ' · ' + fmt(Math.round(after * bw(st) * 100) / 100) + ' kg') + '</span>' + (Math.abs(d) > 1e-9 ? ' <span style="font-weight:400;color:var(--mut)">(şu an ' + fmt(Math.round(remS(st) * 1000) / 1000) + ')</span>' : ''); }
+    { const saved = fireParts(en), z = x => Math.abs(x) < 1e-6 ? 0 : x, d = cnt ? t - saved : (pp > 0 ? (t - saved) / pp : 0), after = remS(st) - d, u = cnt ? 'adet' : 'çubuk';
+      $('fireRem').innerHTML = 'Stokta kalan (Ø' + fmt(st.d) + '): <span style="color:' + (after < 0 ? 'var(--red)' : 'inherit') + '">' + fmt(z(Math.round(after * 1e4) / 1e4), 4) + ' ' + u + (cnt ? '' : ' · ' + fmt(z(Math.round(after * bw(st) * 1e3) / 1e3), 3) + ' kg') + '</span>' + (Math.abs(d) > 1e-9 ? ' <span style="font-weight:400;color:var(--mut)">(şu an ' + fmt(Math.round(remS(st) * 1e4) / 1e4, 4) + ')</span>' : ''); }
     $('fireInfo').textContent = t > 0 ? 'Toplam ≈ ' + rnd(t, 2) + ' adet' + (cnt ? ' stoktan düşecek' : pp > 0 ? ' · ' + rnd(t / pp, 3) + ' çubuk · ' + rnd(t / pp * bw(st), 2) + ' kg stoktan düşecek' : '') : (cnt ? 'Bu malzeme adet takipli: yalnızca adet girilebilir.' : ok3 ? 'Üretilen adede ek olarak stoktan düşülür. Her satırda Adet, Boy, Kg veya Çubuk\'tan birini yazın, diğerleri otomatik hesaplanır.' : 'Ham boy tanımsız: yalnızca adet girilebilir.');
   };
   const list = fireList(en).length ? fireList(en) : [{}];
@@ -2466,10 +2466,21 @@ function openFire(id) {
   box.oninput = ev => { const r = ev.target.closest('.fireRow'); if (!r || !ev.target.dataset.k || ev.target.dataset.k === 'x') return; r.dataset.last = ev.target.dataset.k; fill(r); info(); };
   box.onclick = ev => { const b = ev.target.closest('[data-k=x]'); if (!b) return; b.closest('.fireRow').remove(); if (!box.querySelector('.fireRow')) box.insertAdjacentHTML('beforeend', rowH({})); info(); };
   $('fireAdd').onclick = () => { box.insertAdjacentHTML('beforeend', rowH({})); const l = box.querySelectorAll('.fireRow'); l[l.length - 1].querySelector('input').focus(); };
+  $('fireZero').onclick = () => {
+    const rows = [...box.querySelectorAll('.fireRow')];
+    let r = rows[rows.length - 1];
+    if (r && [...r.querySelectorAll('input')].some(i => i.value.trim())) { box.insertAdjacentHTML('beforeend', rowH({})); r = box.lastElementChild; }
+    let others = 0; box.querySelectorAll('.fireRow').forEach(x => { if (x !== r) { const q = partsOf(x); if (q > 0) others += q; } });
+    const baseBars = cnt ? remS(st) + fireParts(en) : (pp > 0 ? remS(st) + fireParts(en) / pp : 0);   // bu satırın tüm firesi hariç stok
+    const need = cnt ? baseBars - others : baseBars - (pp > 0 ? others / pp : 0);
+    if (!(need > 1e-9)) { $('fireErr').textContent = 'Stokta düşülecek kalan yok.'; return; }
+    const inp = r.querySelector(cnt || !(pp > 0) ? '[data-k=adet]' : '[data-k=cubuk]'); inp.value = String(need).replace('.', ',');
+    r.dataset.last = cnt || !(pp > 0) ? 'adet' : 'cubuk'; fill(r); info();
+  };
   $('fireCancel').onclick = () => m.classList.add('hide');
   $('fireSave').onclick = () => {
     const out = [];
-    box.querySelectorAll('.fireRow').forEach(r => { const u = r.dataset.last, v = num(r.querySelector('[data-k=' + u + ']').value); if (v > 0) out.push({u, v: Math.round(v * 1000) / 1000}); });
+    box.querySelectorAll('.fireRow').forEach(r => { const u = r.dataset.last, v = num(r.querySelector('[data-k=' + u + ']').value); if (v > 0) out.push({u, v}); });
     if (!out.length && !fireList(en).length) { m.classList.add('hide'); return; }
     const g = limEditGate([en.id], true); if (g) { $('fireErr').textContent = g; return; }
     if (out.length) en.fire = out; else delete en.fire;
