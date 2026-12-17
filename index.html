@@ -953,8 +953,8 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
 <div id="fireModal" class="modal hide">
   <div class="modalCard">
     <h3 style="margin:0 0 4px">Fire / Hurda: <span id="fireWho"></span></h3>
-    <div id="fireInfo" style="font-size:12px;color:var(--mut);margin-bottom:6px">Üretilen adede ek olarak stoktan düşülür. Her satırda Adet, Boy veya Kg'dan birini yazın, diğerleri otomatik hesaplanır.</div>
-    <div style="display:flex;gap:6px;font-size:11px;color:var(--mut);font-weight:600"><span style="width:84px">Adet</span><span style="width:96px">Boy (mm)</span><span style="width:84px">Kg</span></div>
+    <div id="fireInfo" style="font-size:12px;color:var(--mut);margin-bottom:6px">Üretilen adede ek olarak stoktan düşülür. Her satırda Adet, Boy, Kg veya Çubuk'tan birini yazın, diğerleri otomatik hesaplanır.</div>
+    <div style="display:flex;gap:6px;font-size:11px;color:var(--mut);font-weight:600"><span style="width:84px">Adet</span><span style="width:96px">Boy (mm)</span><span style="width:84px">Kg</span><span style="width:84px">Çubuk</span></div>
     <div id="fireBox"></div>
     <div class="row" style="margin-top:6px"><button class="btn sec sm" type="button" id="fireAdd">+ Fire ekle</button></div>
     <div id="fireErr" style="color:var(--red);font-size:12px;min-height:16px;margin-top:4px"></div>
@@ -1647,7 +1647,7 @@ function aggKey() {
   const E = S.entries; let h = E.length | 0;
   for (let i = 0; i < E.length; i++) {
     const e = E[i]; h = (Math.imul(h, 31) + Math.round((e.qty || 0) * 8)) | 0;
-    if (e.fire) fireList(e).forEach(f => { h = (Math.imul(h, 31) + Math.round((f.v || 0) * 8) + (f.u === 'adet' ? 1 : f.u === 'boy' ? 2 : 3)) | 0; });
+    if (e.fire) fireList(e).forEach(f => { h = (Math.imul(h, 31) + Math.round((f.v || 0) * 8) + (f.u === 'adet' ? 1 : f.u === 'boy' ? 2 : f.u === 'cubuk' ? 4 : 3)) | 0; });
     const c = e.code; if (c) for (let j = 0; j < c.length; j++) h = (Math.imul(h, 31) + c.charCodeAt(j)) | 0;
   }
   let ps = '';
@@ -1665,6 +1665,7 @@ function fireOne(e, f) {
   if (!s || isCountS(s) || !(p.raw > 0) || !(s.l > 0)) return 0;
   const per = p.raw + prodKerf(p), wmm = bw(s) / s.l;
   if (!(per > 0) || !(wmm > 0)) return 0;
+  if (f.u === 'cubuk') { const pp = partsPer(s, p); return pp > 0 ? f.v * pp : 0; }
   return f.u === 'boy' ? f.v / per : f.u === 'kg' ? f.v / (wmm * per) : 0;
 }
 const fireParts = e => fireList(e).reduce((t, f) => t + fireOne(e, f), 0);
@@ -2444,17 +2445,17 @@ function openFire(id) {
   const cnt = isCountS(st), m = $('fireModal'), box = $('fireBox');
   const per = p.raw + prodKerf(p), wmm = !cnt && st.l > 0 ? bw(st) / st.l : 0, ok3 = !cnt && per > 0 && wmm > 0, pp = partsPer(st, p);
   $('fireWho').textContent = (en.machine ? en.machine + ' · ' : '') + p.code;
-  const dis = ok3 ? '' : ' disabled';
-  const rowH = f => { const o = {adet: '', boy: '', kg: ''}; if (f && f.v > 0) o[f.u] = f.v; return `<div class="fireRow row" data-last="${f && f.v > 0 ? f.u : 'adet'}" style="flex-wrap:nowrap;gap:6px;margin:3px 0;align-items:center"><input data-k="adet" inputmode="decimal" placeholder="Adet" style="width:84px" value="${o.adet}"><input data-k="boy" inputmode="decimal" placeholder="Boy (mm)" style="width:96px" value="${o.boy}"${dis}><input data-k="kg" inputmode="decimal" placeholder="Kg" style="width:84px" value="${o.kg}"${dis}><button class="btn sm del" type="button" data-k="x" title="Sil">✕</button></div>`; };
-  const partsOf = (r) => { const g = k => num(r.querySelector('[data-k=' + k + ']').value), u = r.dataset.last; return u === 'adet' ? g('adet') : !ok3 ? 0 : u === 'boy' ? g('boy') / per : g('kg') / (wmm * per); };
+  const dis = ok3 ? '' : ' disabled', disC = (!cnt && pp > 0) ? '' : ' disabled';
+  const rowH = f => { const o = {adet: '', boy: '', kg: '', cubuk: ''}; if (f && f.v > 0) o[f.u] = f.v; return `<div class="fireRow row" data-last="${f && f.v > 0 ? f.u : 'adet'}" style="flex-wrap:nowrap;gap:6px;margin:3px 0;align-items:center"><input data-k="adet" inputmode="decimal" placeholder="Adet" style="width:84px" value="${o.adet}"><input data-k="boy" inputmode="decimal" placeholder="Boy (mm)" style="width:96px" value="${o.boy}"${dis}><input data-k="kg" inputmode="decimal" placeholder="Kg" style="width:84px" value="${o.kg}"${dis}><input data-k="cubuk" inputmode="decimal" placeholder="Çubuk" style="width:84px" value="${o.cubuk}"${disC}><button class="btn sm del" type="button" data-k="x" title="Sil">✕</button></div>`; };
+  const partsOf = (r) => { const g = k => num(r.querySelector('[data-k=' + k + ']').value), u = r.dataset.last; return u === 'adet' ? g('adet') : u === 'cubuk' ? g('cubuk') * pp : !ok3 ? 0 : u === 'boy' ? g('boy') / per : g('kg') / (wmm * per); };
   const fill = r => {
     const parts = partsOf(r), u = r.dataset.last, set = (k, v) => { if (k !== u) r.querySelector('[data-k=' + k + ']').value = v; };
-    set('adet', parts > 0 ? rnd(parts, 2) : ''); if (ok3) { set('boy', parts > 0 ? rnd(parts * per, 1) : ''); set('kg', parts > 0 ? rnd(parts * per * wmm, 3) : ''); }
+    set('adet', parts > 0 ? rnd(parts, 2) : ''); if (pp > 0 && !cnt) set('cubuk', parts > 0 ? rnd(parts / pp, 3) : ''); if (ok3) { set('boy', parts > 0 ? rnd(parts * per, 1) : ''); set('kg', parts > 0 ? rnd(parts * per * wmm, 3) : ''); }
   };
   const info = () => {
     let t = 0; box.querySelectorAll('.fireRow').forEach(r => { const x = partsOf(r); if (x > 0) t += x; });
     $('fireErr').textContent = '';
-    $('fireInfo').textContent = t > 0 ? 'Toplam ≈ ' + rnd(t, 2) + ' adet' + (cnt ? ' stoktan düşecek' : pp > 0 ? ' · ' + rnd(t / pp, 3) + ' çubuk · ' + rnd(t / pp * bw(st), 2) + ' kg stoktan düşecek' : '') : (cnt ? 'Bu malzeme adet takipli: yalnızca adet girilebilir.' : ok3 ? 'Üretilen adede ek olarak stoktan düşülür. Her satırda Adet, Boy veya Kg\'dan birini yazın, diğerleri otomatik hesaplanır.' : 'Ham boy tanımsız: yalnızca adet girilebilir.');
+    $('fireInfo').textContent = t > 0 ? 'Toplam ≈ ' + rnd(t, 2) + ' adet' + (cnt ? ' stoktan düşecek' : pp > 0 ? ' · ' + rnd(t / pp, 3) + ' çubuk · ' + rnd(t / pp * bw(st), 2) + ' kg stoktan düşecek' : '') : (cnt ? 'Bu malzeme adet takipli: yalnızca adet girilebilir.' : ok3 ? 'Üretilen adede ek olarak stoktan düşülür. Her satırda Adet, Boy, Kg veya Çubuk\'tan birini yazın, diğerleri otomatik hesaplanır.' : 'Ham boy tanımsız: yalnızca adet girilebilir.');
   };
   const list = fireList(en).length ? fireList(en) : [{}];
   box.innerHTML = list.map(rowH).join('');
@@ -2469,7 +2470,7 @@ function openFire(id) {
     if (!out.length && !fireList(en).length) { m.classList.add('hide'); return; }
     const g = limEditGate([en.id], true); if (g) { $('fireErr').textContent = g; return; }
     if (out.length) en.fire = out; else delete en.fire;
-    logAction('üretim_kaydet', (en.machine ? en.machine + ' · ' : '') + p.code + ' fire/hurda: ' + (out.length ? out.map(x => x.v + ' ' + (x.u === 'boy' ? 'mm' : x.u)).join(', ') : 'yok'));
+    logAction('üretim_kaydet', (en.machine ? en.machine + ' · ' : '') + p.code + ' fire/hurda: ' + (out.length ? out.map(x => x.v + ' ' + (x.u === 'boy' ? 'mm' : x.u === 'cubuk' ? 'çubuk' : x.u)).join(', ') : 'yok'));
     m.classList.add('hide'); afterChange();
   };
   info(); m.classList.remove('hide'); const fi = box.querySelector('input'); if (fi) fi.focus();
@@ -5478,7 +5479,7 @@ function fv(c, k, v) {
   if (typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v)) return trDate(v);
   if (k === 'matId') { const m = matById(v) || (BASE && BASE.materials.find(x => x.id === v)); return m ? m.name : '—'; }
   if (k === 'stockId') { const s = stockById(v) || (BASE && BASE.stocks.find(x => x.id === v)); return s ? ((s.d || s.l) ? 'Ø' + fmt(s.d) + '×' + fmt(s.l) : label(s)) : '—'; }
-  if (k === 'fire' && v && typeof v === 'object') return (Array.isArray(v) ? v : [v]).map(x => fmt(x.v) + ' ' + (x.u === 'boy' ? 'mm' : x.u === 'kg' ? 'kg' : 'adet')).join(', ');
+  if (k === 'fire' && v && typeof v === 'object') return (Array.isArray(v) ? v : [v]).map(x => fmt(x.v) + ' ' + (x.u === 'boy' ? 'mm' : x.u === 'kg' ? 'kg' : x.u === 'cubuk' ? 'çubuk' : 'adet')).join(', ');
   if (k === 'dur' && Array.isArray(v)) return v.map(x => (x.s && x.e ? x.s + '-' + x.e + ' ' : '') + x.m + ' dk').join(', ');
   if (typeof v === 'number') return fmt(v, 3);
   return String(v);
