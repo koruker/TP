@@ -141,7 +141,11 @@ table.xl .durbtn b{font-weight:700;font-size:.82em}
 table.xl .durbtn .pz{margin-right:13px!important}
 table.xl .durbtn:hover{color:#d97706;background:#fff4e0}
 table.xl .durbtn.has{color:#b45309;font-weight:700;background:#fff1d6}
-.np-takipYaz .durbtn{display:none}
+.np-takipYaz .durbtn,.np-takipYaz .firebtn{display:none}
+table.xl td.fi{padding:0;text-align:center;background:#f3f5f9}
+table.xl .firebtn{border:0;background:transparent;color:#8a94a3;font-size:calc(var(--fs)*.9);height:var(--rh);width:100%;padding:0;cursor:pointer;white-space:nowrap}
+table.xl .firebtn:hover{color:#b91c1c;background:#fdeaea}
+table.xl .firebtn.has{color:#b91c1c;font-weight:700;background:#fde4e4}
 table.xl td.rn{background:#e9edf3;color:#7a8696;text-align:center;font-size:calc(var(--fs)*.86);cursor:pointer;user-select:none}
 table.xl tr.sel td,table.xl tr.sel td input{background:#dbeafe!important}
 table.xl tr.sel td.rn{background:#1976d2!important;color:#fff}
@@ -447,6 +451,7 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
 <div class="tw"><table class="xl">
       <colgroup>
         <col data-col="dur" style="width:88px">
+        <col data-col="fire" style="width:84px">
         <col data-col="target" style="width:112px">
         <col data-col="rn" style="width:40px">
         <col data-col="machine" style="width:130px">
@@ -464,6 +469,7 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
       </colgroup>
       <thead><tr>
         <th title="Duruş gir">Duruş</th>
+        <th title="Fire / Hurda gir">Fire / Hurda</th>
         <th>Hedef / Tamam</th>
         <th id="selAllTh" title="Tümünü seç">☑</th>
         <th>Makine</th>
@@ -944,6 +950,20 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
     <div class="row" style="margin-top:0"><button class="btn" id="alOk">Tamam</button></div>
   </div>
 </div>
+<div id="fireModal" class="modal hide">
+  <div class="modalCard">
+    <h3 style="margin:0 0 4px">Fire / Hurda: <span id="fireWho"></span></h3>
+    <div style="font-size:12px;color:var(--mut);margin-bottom:8px">Üretilen adede ek olarak stoktan düşülür. Üç alandan birini yazın, diğerleri otomatik hesaplanır.</div>
+    <div class="row" style="gap:8px;flex-wrap:nowrap">
+      <label style="flex:1">Adet<input id="fireAdet" inputmode="decimal" placeholder="Adet" style="width:100%"></label>
+      <label style="flex:1">Boy (mm)<input id="fireBoy" inputmode="decimal" placeholder="Boy (mm)" style="width:100%"></label>
+      <label style="flex:1">Ağırlık (kg)<input id="fireKg" inputmode="decimal" placeholder="Kg" style="width:100%"></label>
+    </div>
+    <div id="fireInfo" style="font-size:12px;color:var(--mut);margin-top:8px;min-height:32px"></div>
+    <div id="fireErr" style="color:var(--red);font-size:12px;min-height:16px"></div>
+    <div class="row" style="margin-top:6px"><button class="btn" id="fireSave">Kaydet</button><button class="btn sec" id="fireClear">Temizle</button><button class="btn sec" id="fireCancel">Vazgeç</button></div>
+  </div>
+</div>
 <div id="durModal" class="modal hide">
   <div class="modalCard">
     <h3 style="margin:0 0 4px">Duruş: <span id="durWho"></span></h3>
@@ -1241,7 +1261,7 @@ function visibleColCount() {
   const isAdmin = currentUser && currentUser.role === 'admin';
   const hid = V2READY ? hiddenCols() : new Set();
   const showV = canYield() && !hid.has('ver');
-  return 15 - (showV ? 0 : 1) - COLDEFS_N(hid);
+  return 16 - (showV ? 0 : 1) - COLDEFS_N(hid);
 }
 function applyYieldVisibility() {
   const isAdmin = currentUser && currentUser.role === 'admin';
@@ -1256,7 +1276,7 @@ function COLDEFS_N(hid) { let n = 0; hid.forEach(k => { if (k !== 'ver') n++; })
    KOLON GENİŞLİKLERİ
    =========================================================== */
 const DEFAULT_COL_WIDTHS = {
-  dur: 88, target: 112, rn: 40, machine: 130, code: 150, qty: 80, date: 150,
+  dur: 88, fire: 84, target: 112, rn: 40, machine: 130, code: 150, qty: 80, date: 150,
   day: 100, shift: 125, team: 150, op: 220, ver: 90, note: 200, use: 225, x: 54
 };
 
@@ -1630,6 +1650,7 @@ function aggKey() {
   const E = S.entries; let h = E.length | 0;
   for (let i = 0; i < E.length; i++) {
     const e = E[i]; h = (Math.imul(h, 31) + Math.round((e.qty || 0) * 8)) | 0;
+    if (e.fire) h = (Math.imul(h, 31) + Math.round((e.fire.v || 0) * 8) + (e.fire.u === 'adet' ? 1 : e.fire.u === 'boy' ? 2 : 3)) | 0;
     const c = e.code; if (c) for (let j = 0; j < c.length; j++) h = (Math.imul(h, 31) + c.charCodeAt(j)) | 0;
   }
   let ps = '';
@@ -1638,6 +1659,17 @@ function aggKey() {
   S.materials.forEach(m => { ps += m.id + (m.countOnly ? 'c' : 'b') + ';'; });
   return h + '#' + ps + S.settings.kerf;
 }
+/* Fire / Hurda: e.fire = {u:'adet'|'boy'|'kg', v}. Üretilen (iyi) adede EK olarak stoktan düşer. */
+function fireParts(e) {
+  const f = e && e.fire; if (!f || !(f.v > 0)) return 0;
+  if (f.u === 'adet') return f.v;
+  const p = prodByCode(e.code), s = p && stockById(p.stockId);
+  if (!s || isCountS(s) || !(p.raw > 0) || !(s.l > 0)) return 0;
+  const per = p.raw + prodKerf(p), wmm = bw(s) / s.l;
+  if (!(per > 0) || !(wmm > 0)) return 0;
+  return f.u === 'boy' ? f.v / per : f.u === 'kg' ? f.v / (wmm * per) : 0;
+}
+const fireBtnText = e => { const n = fireParts(e); return n > 0 ? fmt(Math.round(n * 10) / 10) + ' ad' : 'Fire'; };
 function agg() {
   const key = aggKey();
   if (_agg && key === _aggKey) return _agg;
@@ -1646,8 +1678,8 @@ function agg() {
     const p = prodByCode(e.code); if (!p) return;
     const st = stockById(p.stockId);
     let pp = ppM.get(p); if (pp === undefined) { pp = partsPer(st, p); ppM.set(p, pp); }
-    const q = e.qty || 0, b = pp > 0 ? q / pp : 0;
-    made.set(p, (made.get(p) || 0) + q);
+    const q0 = e.qty || 0, q = q0 + fireParts(e), b = pp > 0 ? q / pp : 0;
+    made.set(p, (made.get(p) || 0) + q0);
     usedP.set(p, (usedP.get(p) || 0) + b);
     bars.set(p.stockId, (bars.get(p.stockId) || 0) + b);
     if (st && isCountS(st)) pcs.set(p.stockId, (pcs.get(p.stockId) || 0) + q);
@@ -1674,7 +1706,7 @@ const partsPer = (s,p) => {
   const custom = (p.maxLen!=null || p.kerf!=null);
   return custom ? Math.max(0, Math.floor(usable/per)) : Math.max(0, Math.floor((usable+k)/per));
 };
-const entryBars = e => { const p = prodByCode(e.code); if(!p) return 0; const pp = partsPer(stockById(p.stockId), p); return pp>0?(e.qty||0)/pp:0; };
+const entryBars = e => { const p = prodByCode(e.code); if(!p) return 0; const pp = partsPer(stockById(p.stockId), p); return pp>0?((e.qty||0)+fireParts(e))/pp:0; };
 const madeP = p => agg().made.get(p) || 0;
 const usedBarsP = p => agg().usedP.get(p) || 0;
 const used = s => isCountS(s) ? (agg().pcs.get(s.id) || 0) : (agg().bars.get(s.id) || 0);
@@ -2189,9 +2221,10 @@ function openStockHist(s) {
   if (Math.abs(prior) > 1e-9) rowsA.push({d: '', q: prior, kg: !cnt && w > 0 ? prior * w : 0, u: '', n: 'Önceki toplam (geliş kaydı tutulmamış)'});
   const use = [];
   S.entries.forEach(e => {
-    if (!e.code || !e.qty) return; const p = prodByCode(e.code); if (!p || p.stockId !== s.id) return;
+    if (!e.code || !(e.qty || fireParts(e) > 0)) return; const p = prodByCode(e.code); if (!p || p.stockId !== s.id) return;
     const pp = partsPer(s, p), q = e.qty || 0, h = cnt ? q : (pp > 0 ? q / pp : 0);
-    use.push({d: e.date || '', sh: e.shift || '', tm: e.team || '', op: e.op || '', mc: e.machine || '', code: p.code, q, h, kg: cnt ? 0 : h * w});
+    if (q) use.push({d: e.date || '', sh: e.shift || '', tm: e.team || '', op: e.op || '', mc: e.machine || '', code: p.code, q, h, kg: cnt ? 0 : h * w});
+    const fq = fireParts(e); if (fq > 0) { const fh = cnt ? fq : (pp > 0 ? fq / pp : 0); use.push({d: e.date || '', sh: e.shift || '', tm: e.team || '', op: e.op || '', mc: e.machine || '', code: p.code + ' (fire/hurda)', q: fq, h: fh, kg: cnt ? 0 : fh * w}); }
   });
   use.sort((a, b) => b.d.localeCompare(a.d));
   const tot = use.reduce((t, r) => t + r.h, 0), totKg = use.reduce((t, r) => t + r.kg, 0);
@@ -2401,6 +2434,47 @@ function openDur(id) {
     m.classList.add('hide'); afterChange();
   };
   $('durErr').textContent = ''; info(); m.classList.remove('hide');
+}
+function openFire(id) {
+  if (denied('takipYaz')) return;
+  const en = entById(id); if (!en) return;
+  if (isBlank(en)) { toast('Önce satırı doldurun.'); return; }
+  if (enLocked(en)) { toast('Önceki ayların satırları yalnızca görüntülenebilir.'); return; }
+  const p = prodByCode(en.code), st = p && stockById(p.stockId);
+  if (!p || !st) { toast('Bu ürün kodunun stok malzemesi tanımlı değil.'); return; }
+  const cnt = isCountS(st), m = $('fireModal'), A = $('fireAdet'), B = $('fireBoy'), K = $('fireKg');
+  const per = p.raw + prodKerf(p), wmm = !cnt && st.l > 0 ? bw(st) / st.l : 0, ok3 = !cnt && per > 0 && wmm > 0;
+  $('fireWho').textContent = (en.machine ? en.machine + ' · ' : '') + p.code;
+  B.disabled = K.disabled = !ok3;
+  let last = 'adet';
+  const fillFrom = src => {
+    last = src; let parts = 0;
+    if (src === 'adet') parts = num(A.value); else if (src === 'boy') parts = ok3 ? num(B.value) / per : 0; else parts = ok3 ? num(K.value) / (wmm * per) : 0;
+    if (src !== 'adet') A.value = parts > 0 ? rnd(parts, 2) : '';
+    if (ok3 && src !== 'boy') B.value = parts > 0 ? rnd(parts * per, 1) : '';
+    if (ok3 && src !== 'kg') K.value = parts > 0 ? rnd(parts * per * wmm, 3) : '';
+    const pp = partsPer(st, p);
+    $('fireInfo').textContent = parts > 0 ? '≈ ' + rnd(parts, 2) + ' adet' + (pp > 0 && !cnt ? ' · ' + rnd(parts / pp, 3) + ' çubuk' + ' · ' + rnd(parts / pp * bw(st), 2) + ' kg stoktan düşecek' : cnt ? ' stoktan düşecek' : '') : '';
+    return parts;
+  };
+  A.value = B.value = K.value = ''; $('fireErr').textContent = '';
+  const f = en.fire; if (f && f.v > 0) { const t = f.u === 'boy' ? B : f.u === 'kg' ? K : A; if (!t.disabled) { t.value = f.v; fillFrom(t === B ? 'boy' : t === K ? 'kg' : 'adet'); } }
+  else $('fireInfo').textContent = cnt ? 'Bu malzeme adet takipli: yalnızca adet girilebilir.' : (ok3 ? '' : 'Ham boy tanımsız: yalnızca adet girilebilir.');
+  A.oninput = () => fillFrom('adet'); B.oninput = () => fillFrom('boy'); K.oninput = () => fillFrom('kg');
+  $('fireCancel').onclick = () => m.classList.add('hide');
+  const commit = (obj) => {
+    const g = limEditGate([en.id], true); if (g) { $('fireErr').textContent = g; return; }
+    if (obj) en.fire = obj; else delete en.fire;
+    logAction('üretim_kaydet', (en.machine ? en.machine + ' · ' : '') + p.code + ' fire/hurda: ' + (obj ? obj.v + ' ' + (obj.u === 'boy' ? 'mm' : obj.u) : 'yok'));
+    m.classList.add('hide'); afterChange();
+  };
+  $('fireClear').onclick = () => { if (en.fire) commit(null); else m.classList.add('hide'); };
+  $('fireSave').onclick = () => {
+    const src = last, v = num(src === 'boy' ? B.value : src === 'kg' ? K.value : A.value);
+    if (!(v > 0)) { if (en.fire) { commit(null); } else m.classList.add('hide'); return; }
+    commit({u: src, v: Math.round(v * 1000) / 1000});
+  };
+  m.classList.remove('hide'); A.focus();
 }
 function openProcMach(p) {
   const m = $('pmModal'), ms = [...new Set([...(S.machines || []), ...Object.keys(p.pm || {})])];
@@ -3074,7 +3148,7 @@ function entryUseText(e) {
   if (!s || isCountS(s)) return '<span style="color:var(--mut)">—</span>';
   const pp = partsPer(s, p);
   if (pp<=0) return '<span class="warnTxt">⚠ sığmıyor</span>';
-  const ub = (e.qty||0)/pp;
+  const ub = ((e.qty||0)+fireParts(e))/pp;
   return `<span style="color:var(--mut)">Ø${fmt(s.d)}</span> · <b>${fmt(ub)}</b> çubuk · ${fmt(ub*bw(s))} kg`;
 }
 function rowHtml(e, i, info) {
@@ -3082,6 +3156,7 @@ function rowHtml(e, i, info) {
   const bad = e.code && !prodByCode(e.code) ? 'bad' : '';
   return `<tr data-id="${e.id}"${selIds.has(e.id)?' class="sel"':''}>
     <td class="du"><button class="durbtn${durMin(e)>0?' has':''}" data-act="dur" title="Duruş gir" tabindex="-1">${durBtnHtml(e)}</button></td>
+    <td class="fi"><button class="firebtn${fireParts(e)>0?' has':''}" data-act="fire" title="Fire / Hurda gir" tabindex="-1">${fireBtnText(e)}</button></td>
     <td class="tg ${tgClass(e,inf)}"><input data-f="target" inputmode="numeric" autocomplete="off" value="${tgText(inf)}" title="${esc(tgTitle(inf))}"></td>
     <td class="rn" title="Satırı seç">${i+1}</td>
     <td class="cd"><input data-f="machine" value="${esc(e.machine||'')}" autocomplete="off"></td>
@@ -3223,6 +3298,7 @@ function updateEntryRows() {
     const e = entById(tr.dataset.id); if (!e) return;
     const useCell = tr.querySelector('[data-c=use]');
     if (useCell) useCell.innerHTML = entryUseText(e);
+    const fb = tr.querySelector('.firebtn'); if (fb) { fb.textContent = fireBtnText(e); fb.classList.toggle('has', fireParts(e) > 0); }
     const db = tr.querySelector('.durbtn'); if (db) { db.innerHTML = durBtnHtml(e); db.classList.toggle('has', durMin(e) > 0); }
     const codeInp = tr.querySelector('[data-f=code]');
     if (codeInp) codeInp.classList.toggle('bad', !!e.code && !prodByCode(e.code));
@@ -3526,6 +3602,8 @@ body.addEventListener('click', async e=>{
     try { pk.showPicker(); } catch(x) { pk.focus(); pk.click(); }
     return;
   }
+  const fb0 = e.target.closest('button[data-act=fire]');
+  if (fb0) { openFire(fb0.closest('tr').dataset.id); return; }
   const db0 = e.target.closest('button[data-act=dur]');
   if (db0) { openDur(db0.closest('tr').dataset.id); return; }
   const ib = e.target.closest('button[data-act=rowins]');
@@ -4308,8 +4386,8 @@ $('selDel').onclick = () => deleteRows(selIdsOrdered(), true);
 $('selClear').onclick = () => { selIds.clear(); applySel(); };
 
 /* -- 4) Üretim Takip kolonlarını seçme / gizleme -- */
-const COLDEFS = [['target', 'Hedef / Tamam', 1], ['machine', 'Makine', 3], ['code', 'Ürün kodu', 4], ['qty', 'Adet', 5], ['date', 'Tarih', 6], ['day', 'Gün', 7],
-  ['shift', 'Vardiya Saati', 8], ['team', 'Vardiya', 9], ['op', 'Operatör(ler)', 10], ['ver', 'Verim', 11], ['note', 'Açıklama', 12], ['use', 'Stoktan eksilen', 13]];
+const COLDEFS = [['target', 'Hedef / Tamam', 2], ['machine', 'Makine', 4], ['code', 'Ürün kodu', 5], ['qty', 'Adet', 6], ['date', 'Tarih', 7], ['day', 'Gün', 8],
+  ['shift', 'Vardiya Saati', 9], ['team', 'Vardiya', 10], ['op', 'Operatör(ler)', 11], ['ver', 'Verim', 12], ['note', 'Açıklama', 13], ['use', 'Stoktan eksilen', 14]];
 const hiddenCols = () => new Set(S && S.settings && Array.isArray(S.settings.hiddenCols) ? S.settings.hiddenCols.filter(k => k !== 'ver') : []);   // Verim sütununun görünürlüğü yalnızca yetkiyle belirlenir
 function applyColVisibility() {
   const hid = hiddenCols();
@@ -4868,7 +4946,7 @@ async function cloudToken() {
 const FB_COLL = {malzemeler: 'materials', stoklar: 'stocks', urunler: 'products', vardiyaSaatleri: 'shiftPatterns', ekipler: 'shiftTeams'};
 const FB_COLLS = new Set(Object.keys(FB_COLL).concat('kullanicilar'));
 const FB_KNOWN = new Set(['settings', 'materials', 'stocks', 'products', 'machines', 'shiftPatterns', 'shiftTeams', 'entries']);
-const E2F = {target: 'hedef', machine: 'makine', code: 'kod', qty: 'adet', date: 'tarih', shift: 'vardiya', team: 'ekip', op: 'operator', note: 'not', dur: 'durus'};
+const E2F = {target: 'hedef', machine: 'makine', code: 'kod', qty: 'adet', date: 'tarih', shift: 'vardiya', team: 'ekip', op: 'operator', note: 'not', dur: 'durus', fire: 'fire'};
 const F2E = Object.keys(E2F).reduce((a, k) => (a[E2F[k]] = k, a), {});
 const FB_DESC = 'Üretim Takip verisi. genel = ayarlar/stok/ürün/kullanıcı; uretim = ay ay üretim kayıtları; denetim = hareket dökümü; meta = eşitleme damgaları. Elle değiştirmeyin.';
 const fbKey = id => String(id).replace(/[.$#\[\]\/]/g, '_');
@@ -5389,7 +5467,7 @@ function applyRemoteOp(op) {
 }
 
 /* ---- değişiklik farkı → işlemler + hareket kaydı metinleri ---- */
-const ELBL = {target: 'Hedef', machine: 'Makine', code: 'Ürün kodu', qty: 'Adet', date: 'Tarih', shift: 'Vardiya', team: 'Ekip', op: 'Operatör', note: 'Açıklama', dur: 'Duruş'};
+const ELBL = {target: 'Hedef', machine: 'Makine', code: 'Ürün kodu', qty: 'Adet', date: 'Tarih', shift: 'Vardiya', team: 'Ekip', op: 'Operatör', note: 'Açıklama', dur: 'Duruş', fire: 'Fire/Hurda'};
 const SLBL = {d: 'Çap', l: 'Boy', w: 'Çubuk kg', qty: 'Adet', date: 'Son geliş', warn: 'Uyarı limiti', matId: 'Malzeme', wManual: null};
 const PLBL = {cat: 'Kategori', code: 'Kod', stockId: 'Stok', raw: 'Ham boy', maxLen: 'Maks boy', kerf: 'Kesim payı'};
 const MLBL = {name: 'Ad', dens: 'Yoğunluk', note: 'Not'};
@@ -5402,6 +5480,7 @@ function fv(c, k, v) {
   if (typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v)) return trDate(v);
   if (k === 'matId') { const m = matById(v) || (BASE && BASE.materials.find(x => x.id === v)); return m ? m.name : '—'; }
   if (k === 'stockId') { const s = stockById(v) || (BASE && BASE.stocks.find(x => x.id === v)); return s ? ((s.d || s.l) ? 'Ø' + fmt(s.d) + '×' + fmt(s.l) : label(s)) : '—'; }
+  if (k === 'fire' && v && typeof v === 'object') return fmt(v.v) + ' ' + (v.u === 'boy' ? 'mm' : v.u === 'kg' ? 'kg' : 'adet');
   if (k === 'dur' && Array.isArray(v)) return v.map(x => (x.s && x.e ? x.s + '-' + x.e + ' ' : '') + x.m + ' dk').join(', ');
   if (typeof v === 'number') return fmt(v, 3);
   return String(v);
@@ -5421,7 +5500,7 @@ function objName(c, o) {
 }
 const entSummary = e => [e.machine, e.code || '—', e.qty ? fmt(e.qty, 0) + ' adet' : '', e.date ? trDate(e.date) : '', e.shift, e.op].filter(Boolean).join(' · ');
 const entCtx = e => (e.code || '—') + (e.date ? ' · ' + trDate(e.date) : '');
-const entFields = e => ({target: e.target, machine: e.machine, code: e.code, qty: e.qty, date: e.date, shift: e.shift, team: e.team, op: e.op, note: e.note, dur: e.dur, _t: e._t});
+const entFields = e => ({target: e.target, machine: e.machine, code: e.code, qty: e.qty, date: e.date, shift: e.shift, team: e.team, op: e.op, note: e.note, dur: e.dur, fire: e.fire, _t: e._t});
 
 function diffOps() {
   const ops = [], logs = [];
