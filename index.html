@@ -1644,7 +1644,9 @@ function prodMap() {
   return _pcMap;
 }
 const prodByCode = c => { const k = normC(c); return k ? prodMap().get(k) : undefined; };
-let _agg = null, _aggKey = '';
+let _agg = null, _aggKey = '', _aggLock = 0;
+/* Toplu çizimlerde (afterChange/renderAll) agg() yüzlerce kez çağrılır; veri bu sırada değişmediği için anahtarı bir kez hesapla. */
+function withAgg(fn) { agg(); _aggLock++; try { return fn(); } finally { _aggLock--; } }
 function aggKey() {
   const E = S.entries; let h = E.length | 0;
   for (let i = 0; i < E.length; i++) {
@@ -1674,6 +1676,7 @@ const fireParts = e => fireList(e).reduce((t, f) => t + fireOne(e, f), 0);
 const fireZero = e => fireList(e).some(f => f.z);
 const fireBtnText = e => { const n = fireParts(e); return fireZero(e) && n > 0 ? 'Stok sıfırlandı' : n > 0 ? fmt(Math.round(n * 10) / 10) + ' ad' : 'Fire'; };
 function agg() {
+  if (_aggLock && _agg) return _agg;
   const key = aggKey();
   if (_agg && key === _aggKey) return _agg;
   const made = new Map(), usedP = new Map(), bars = new Map(), ppM = new Map(), pcs = new Map();
@@ -3347,11 +3350,14 @@ function updateTargetCells() {
 
 /* ---- ÖNEMLİ: input DOM'unu yok etmeden hafif güncelleme ---- */
 function afterChange() {
-  save(); renderStocks(); renderTop();
-  document.querySelectorAll('#prodBody tr[data-id]').forEach(updateProdRow);
-  updateEntryRows();
-  updateTargetCells();
-  updateSummaryForCurrentView();
+  save(); _agg = null;
+  withAgg(() => {
+    renderStocks(); renderTop();
+    document.querySelectorAll('#prodBody tr[data-id]').forEach(updateProdRow);
+    updateEntryRows();
+    updateTargetCells();
+    updateSummaryForCurrentView();
+  });
 }
 
 function setValue(en, f, v) {
@@ -4075,7 +4081,8 @@ function showSubtab(name) {
 }
 document.querySelectorAll('.subtab').forEach(t=>t.onclick = () => showSubtab(t.dataset.subtab));
 
-function renderAll() {
+function renderAll() { _agg = null; return withAgg(renderAll0); }
+function renderAll0() {
   if (typeof _autoLast !== 'undefined' && _autoLast && currentUser) { _autoLast = false; setTimeout(() => { goLast(false); uiToLastUpdate(); }, 250); }
   fillMatSelect();
   renderTop();
