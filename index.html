@@ -4391,7 +4391,7 @@ function opSameShift() {
 }
 function renderOpMulti() {
   const c = opChoices(), cur = opSplit(optInp.value), l = optList();
-  const item = v => { const i = l.indexOf(v); return `<div class="mi opm${i === optIdx ? ' act' : ''}" data-v="${esc(v)}" style="display:flex;gap:8px;align-items:center"><input type="checkbox" tabindex="-1" style="width:auto;pointer-events:none"${cur.includes(v) ? ' checked' : ''}><b>${esc(v)}</b></div>`; };
+  const item = v => { const i = l.indexOf(v); return `<div class="mi opm${i === optIdx ? ' act' : ''}" data-v="${esc(v)}" style="display:flex;gap:8px;align-items:center;justify-content:flex-start"><input type="checkbox" tabindex="-1" style="width:auto;pointer-events:none"${cur.includes(v) ? ' checked' : ''}><b>${esc(v)}</b></div>`; };
   const same = opSameShift();
   optMenu.innerHTML = (l.length ? c.main.map(item).join('') + (c.other.length ? (c.main.length ? '<div class="mnone">Diğer vardiyalar</div>' : '') + c.other.map(item).join('') : '') : '<div class="mnone">Listede yok</div>')
     + (same.length ? `<div class="mi" data-all="1" style="border-top:1px solid #8884"><b>↧ Bu vardiyanın diğer ${same.length} satırına da uygula</b></div>` : '');
