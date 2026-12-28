@@ -3436,6 +3436,9 @@ function autofill(en) {
     if (prev && prev.team) en.team = prev.team;
     else if (S.settings.lastTeam) en.team = S.settings.lastTeam;
   }
+  if (!en.op && en.team) {
+    for (let i = idx-1; i >= 0; i--) { const x = S.entries[i]; if (!isBlank(x) && x.date === en.date && x.shift === en.shift && x.team === en.team) { if (x.op) en.op = x.op; break; } }
+  }
   if (!en.op) {
     const teamText = en.team ? teamOpsText(en.team) : '';
     if (teamText) en.op = teamText;
@@ -3476,11 +3479,11 @@ function applyField(inp, commit) {
     updateOpListForTeam(en.team);
   }
 
-  if (f==='op' && commit) {
-    const firstOp = String(en.op).split(',')[0].trim();
+  if (f==='op' && commit && !inp.dataset.pick && !String(en.op).includes(',')) {
+    const firstOp = String(en.op).trim();
     if (firstOp) {
       const t = teamOfOperator(firstOp);
-      if (t) {
+      if (t && t !== en.team) {
         const teamText = teamOpsText(t);
         if (teamText) {
           en.op = teamText;
@@ -4370,9 +4373,50 @@ const DL_SRC = {shift: 'shiftList', team: 'teamDatalist', machine: 'machineDatal
 const optMenu = document.createElement('div'); optMenu.id = 'optMenu'; document.body.appendChild(optMenu);
 let optInp = null, optIdx = -1, optAll = true;
 const optField = inp => inp && inp.dataset.f;
-function optValues() { const dl = $(DL_SRC[optField(optInp)]); return dl ? [...dl.options].map(o => o.value) : []; }
-function optList() { const q = normC(optInp.value), all = optValues(); return (optAll || !q) ? all : all.filter(v => normC(v).includes(q)); }
+function optValues() { if (isOpMulti()) { const c = opChoices(); return [...c.main, ...c.other]; } const dl = $(DL_SRC[optField(optInp)]); return dl ? [...dl.options].map(o => o.value) : []; }
+function optList() { const q = normC(optInp.value), all = optValues(); return (optAll || !q || isOpMulti()) ? all : all.filter(v => normC(v).includes(q)); }
+const isOpMulti = () => !!(optInp && optInp.dataset.f === 'op' && optInp.closest('#entBody'));
+const opSplit = v => String(v || '').split(',').map(x => x.trim()).filter(Boolean);
+function opChoices() {
+  const en = entById(optInp.closest('tr').dataset.id), t = en && S.shiftTeams.find(x => x.name === en.team);
+  const own = (t && t.operators) || [], cur = opSplit(optInp.value);
+  const main = [...new Set([...own, ...cur])];
+  return {main, other: allOperators().filter(o => !main.includes(o)).sort((a, b) => a.localeCompare(b, 'tr'))};
+}
+/* Aynı tarih + vardiya saati + ekipteki, operatörü farklı olan diğer satırlar */
+function opSameShift() {
+  const en = entById(optInp.closest('tr').dataset.id);
+  if (!en || isBlank(en) || !en.date) return [];
+  return S.entries.filter(x => x !== en && !isBlank(x) && x.date === en.date && x.shift === en.shift && x.team === en.team && x.op !== en.op && !enLocked(x));
+}
+function renderOpMulti() {
+  const c = opChoices(), cur = opSplit(optInp.value), l = optList();
+  const item = v => { const i = l.indexOf(v); return `<div class="mi opm${i === optIdx ? ' act' : ''}" data-v="${esc(v)}" style="display:flex;gap:8px;align-items:center"><input type="checkbox" tabindex="-1" style="width:auto;pointer-events:none"${cur.includes(v) ? ' checked' : ''}><b>${esc(v)}</b></div>`; };
+  const same = opSameShift();
+  optMenu.innerHTML = (l.length ? c.main.map(item).join('') + (c.other.length ? (c.main.length ? '<div class="mnone">Diğer vardiyalar</div>' : '') + c.other.map(item).join('') : '') : '<div class="mnone">Listede yok</div>')
+    + (same.length ? `<div class="mi" data-all="1" style="border-top:1px solid #8884"><b>↧ Bu vardiyanın diğer ${same.length} satırına da uygula</b></div>` : '');
+}
+function toggleOp(name) {
+  const inp = optInp; if (!inp || inp.readOnly || inp.disabled) return;
+  const c = opChoices(), cur = opSplit(inp.value);
+  const set = new Set(cur.includes(name) ? cur.filter(x => x !== name) : [...cur, name]);
+  inp.value = [...c.main, ...c.other].filter(o => set.has(o)).join(', ');
+  inp.dataset.pick = '1';
+  inp.dispatchEvent(new Event('input', {bubbles: true})); inp.dispatchEvent(new Event('change', {bubbles: true}));
+  delete inp.dataset.pick;
+  if (optInp === inp) { renderOpt(); placeOpt(); }
+}
+function applyOpToShift() {
+  if (!optInp || denied('takipYaz')) return;
+  const en = entById(optInp.closest('tr').dataset.id), rows = opSameShift(); if (!en || !rows.length) return;
+  const m = limEditGate(rows.map(x => x.id), true); if (m) { toast(m); return; }
+  rows.forEach(x => { x.op = en.op; });
+  rows.forEach(x => { const i = body.querySelector('tr[data-id="' + x.id + '"] [data-f=op]'); if (i) i.value = x.op; });
+  logAction('üretim_kaydet', (en.date || '-') + ' ' + (en.shift || '') + ' ' + (en.team || '') + ' operatör: ' + (en.op || 'yok') + ' (' + rows.length + ' satır)');
+  afterChange(); toast(rows.length + ' satır güncellendi.'); closeOpt();
+}
 function renderOpt() {
+  if (isOpMulti()) return renderOpMulti();
   const l = optList(), cur = normC(optInp.value);
   optMenu.innerHTML = l.length ? l.map((v, i) => `<div class="mi${i === optIdx ? ' act' : ''}${normC(v) === cur ? ' ex' : ''}" data-v="${esc(v)}"><b>${esc(v)}</b></div>`).join('') : '<div class="mnone">Listede yok</div>';
 }
@@ -4388,10 +4432,11 @@ function placeOpt() {
 function openOpt(inp) { optInp = inp; optAll = true; optIdx = -1; renderOpt(); placeOpt(); }
 function closeOpt() { optMenu.style.display = 'none'; optInp = null; optIdx = -1; }
 function pickOpt(v) {
+  if (isOpMulti()) return toggleOp(v);
   const inp = optInp; closeOpt(); if (!inp) return;
   inp.value = v; inp.dispatchEvent(new Event('input', {bubbles: true})); inp.dispatchEvent(new Event('change', {bubbles: true}));
 }
-optMenu.addEventListener('mousedown', e => { e.preventDefault(); const it = e.target.closest('.mi'); if (it) pickOpt(it.dataset.v); });
+optMenu.addEventListener('mousedown', e => { e.preventDefault(); const it = e.target.closest('.mi'); if (!it) return; if (it.dataset.all) applyOpToShift(); else pickOpt(it.dataset.v); });
 const isOptInp = t => t && t.matches && t.matches('input[data-f]') && DL_SRC[t.dataset.f] && (t.closest('#entBody') || t.id === 'bulkVal');
 document.addEventListener('focusin', e => { const t = e.target; if (isOptInp(t)) { if (t.id === 'bulkVal' && t.dataset.f === 'op') updateOpListGlobal(); setTimeout(() => { if (document.activeElement === t) { openOpt(t); try { t.select(); } catch (x) {} } }, 0); } else if (optInp) closeOpt(); });
 document.addEventListener('mousedown', e => { const t = e.target; if (isOptInp(t) && document.activeElement === t && optInp !== t) setTimeout(() => openOpt(t), 0); });
