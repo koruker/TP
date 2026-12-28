@@ -600,6 +600,7 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
       <div class="subtabs">
         <button class="subtab on" data-subtab="stok">📦 Stok</button>
         <button class="subtab" data-subtab="urun">🔩 Ürün Kodları</button>
+        <button class="subtab adm" data-subtab="utakip">📊 Ürün Takip</button>
         <button class="subtab" data-subtab="makine">⚙️ Makineler</button>
         <button class="subtab" data-subtab="malzeme">🧪 Malzeme Türleri</button>
         <button class="subtab" data-subtab="vardiya-duzeni">🕐 Vardiya Düzeni</button>
@@ -853,6 +854,26 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
           <div><button class="btn" id="mpBtn" style="width:100%">Değiştir</button></div>
         </div>
         <div id="mpMsg" class="hint"></div>
+      </div>
+    </div>
+
+    <div id="subtab-utakip" class="hide adm">
+      <div class="card">
+        <h2>📊 Ürün Takip</h2>
+        <div class="grid">
+          <div><label>Dönem</label><select id="utPeriod"><option value="month">Aylık</option><option value="all">Tümü</option><option value="range">Tarih aralığı</option></select></div>
+          <div id="utMonthWrap"><label>Ay</label><input id="utMonth" type="month"></div>
+          <div class="utRange hide"><label>Başlangıç</label><input id="utFrom" type="date"></div>
+          <div class="utRange hide"><label>Bitiş</label><input id="utTo" type="date"></div>
+          <div><label>Ürün kodu</label><input id="utSearch" placeholder="🔍 Kod ara"></div>
+        </div>
+        <div class="hint">Operatör dökümü için ürün satırına tıklayın. <b>İşlenen = Sağlam + Hurda</b>. Hurda: fire penceresine Adet olarak yazılanlar. Ham fire: Boy / Kg / Çubuk olarak yazılanlar. Süre = vardiya − duruş. Aynı vardiyada bir makinede iki kod çalıştıysa süre ikisine de tam yazılır; birden fazla operatörlü satır her operatöre tam yazılır.</div>
+      </div>
+      <div class="card">
+        <div class="tw"><table>
+          <thead><tr><th>Ürün kodu</th><th class="num">İşlenen</th><th class="num">Sağlam</th><th class="num">Hurda</th><th class="num">Ham fire</th><th class="num">Harcanan stok</th><th class="num">Çalışma süresi</th><th class="num">Proses süresi</th><th class="num">Verim</th></tr></thead>
+          <tbody id="utBody"></tbody>
+        </table></div>
       </div>
     </div>
 
@@ -3895,6 +3916,61 @@ function renderHurda(entries) {
   $('hurdaBody').innerHTML = rows.length ? rows.join('') + `<tr><td><b>Toplam</b></td><td class="num"><b>${fmt(tn, 2)}</b></td><td class="num"><b>${fmt(tk, 3)} kg${miss ? ' *' : ''}</b></td><td class="num"><b>${fmt(th, 3)} kg</b></td></tr>` : '<tr><td colspan="4" class="empty">Seçili dönemde fire / hurda kaydı yok.</td></tr>';
 }
 
+/* Ayarlar › Ürün Takip: koda göre üretim / hurda / stok / süre / verim, altında operatör dökümü */
+const utOpen = new Set();
+const utNew = () => ({n: 0, good: 0, hn: 0, ham: 0, zn: 0, work: 0, stop: 0, pros: 0, vp: 0, vs: 0});
+function utAdd(g, e, p) {
+  const all = fireParts(e), hn = scrapParts(e), zn = fireList(e).reduce((t, f) => t + (f.z ? fireOne(e, f) : 0), 0);
+  const av = e.shift ? Math.max(0, availSeconds(e)) : 0, ps = p ? procFor(p, e) : 0, pros = ps > 0 ? (e.qty || 0) * ps : 0;
+  g.n++; g.good += e.qty || 0; g.hn += hn; g.zn += zn; g.ham += Math.max(0, all - hn - zn);
+  g.work += av; g.stop += durMin(e) * 60; g.pros += pros; if (pros > 0 && av > 0) { g.vp += pros; g.vs += av; }
+}
+const utDur = s => { const m = Math.round(s / 60); return m <= 0 ? '—' : (m >= 60 ? fmt(Math.floor(m / 60), 0) + ' sa ' : '') + (m % 60) + ' dk'; };
+function utYield(g) { if (!(g.vs > 0)) return '—'; const y = g.vp / g.vs * 100; return `<span class="verimPill ${yieldClass(y)}">%${fmt(y, 1)}</span>`; }
+const utSub = t => t ? `<div style="font-size:11px;color:var(--mut)">${t}</div>` : '';
+function utCells(g, p) {
+  const s = p && stockById(p.stockId), cnt = !!(s && isCountS(s)), pp = s && !cnt ? partsPer(s, p) : 0;
+  const total = g.good + g.hn, hk = p && p.fw > 0 ? g.hn * p.fw / 1000 : 0, rg = rawGram(s, p), rk = rg > 0 ? g.ham * (rg / p.raw) * (p.raw + prodKerf(p)) / 1000 : 0;
+  const all = g.good + g.hn + g.ham + g.zn;
+  let stock = '—';
+  if (cnt) stock = fmt(all, 2) + ' adet' + utSub(g.zn > 0 ? fmt(g.zn, 2) + ' adet sıfırlama dahil' : '');
+  else if (pp > 0) stock = fmt(all / pp, 2) + ' çubuk' + utSub(fmt(all / pp * bw(s), 2) + ' kg' + (g.zn > 0 ? ' · ' + fmt(g.zn / pp, 2) + ' çubuk sıfırlama dahil' : ''));
+  return `<td class="num">${fmt(total, 2)}</td><td class="num">${fmt(g.good, 2)}</td>
+    <td class="num">${g.hn > 0 ? fmt(g.hn, 2) + utSub('%' + fmt(g.hn / total * 100, 1) + (hk > 0 ? ' · ' + fmt(hk, 3) + ' kg' : '')) : '—'}</td>
+    <td class="num">${g.ham > 0 ? (rk > 0 ? fmt(rk, 3) + ' kg' : '') + utSub('≈ ' + fmt(g.ham, 1) + ' adetlik') : '—'}</td>
+    <td class="num">${stock}</td>
+    <td class="num">${utDur(g.work)}${utSub(g.stop > 0 ? 'duruş ' + utDur(g.stop) : '')}</td>
+    <td class="num">${utDur(g.pros)}</td><td class="num">${utYield(g)}</td>`;
+}
+function renderUrunTakip() {
+  if (!currentUser || currentUser.role !== 'admin') return;
+  if (!$('utMonth').value) $('utMonth').value = today().slice(0, 7);
+  const per = $('utPeriod').value, mon = $('utMonth').value, from = $('utFrom').value, to = $('utTo').value, q = normC($('utSearch').value);
+  $('utMonthWrap').classList.toggle('hide', per !== 'month');
+  document.querySelectorAll('.utRange').forEach(x => x.classList.toggle('hide', per !== 'range'));
+  const map = new Map();
+  S.entries.forEach(e => {
+    if (isBlank(e) || !e.code || !(e.qty || e.fire)) return;
+    if (per === 'month' && getMonthKey(e.date) !== mon) return;
+    if (per === 'range' && (!e.date || (from && e.date < from) || (to && e.date > to))) return;
+    const p = prodByCode(e.code), key = normC(p ? p.code : e.code);
+    if (q && !key.includes(q)) return;
+    let g = map.get(key); if (!g) map.set(key, g = {code: p ? p.code : e.code, p, sum: utNew(), ops: new Map()});
+    utAdd(g.sum, e, p);
+    const ops = [...new Set(String(e.op || '').split(',').map(x => x.trim()).filter(Boolean))];
+    (ops.length ? ops : ['(operatör yok)']).forEach(o => { let x = g.ops.get(o); if (!x) g.ops.set(o, x = utNew()); utAdd(x, e, p); });
+  });
+  const list = [...map].sort((a, b) => a[1].code.localeCompare(b[1].code, 'tr', {numeric: true}));
+  $('utBody').innerHTML = list.length ? list.map(([key, g]) => {
+    const open = utOpen.has(key);
+    let html = `<tr data-ut="${esc(key)}" style="cursor:pointer"><td><b>${open ? '▾' : '▸'} ${esc(g.code)}</b>${g.p ? '' : utSub('tanımsız kod')}</td>${utCells(g.sum, g.p)}</tr>`;
+    if (open) html += [...g.ops].sort((a, b) => b[1].good - a[1].good).map(([o, x]) => `<tr class="utOp" style="background:var(--bg)"><td style="padding-left:26px">👷 ${esc(o)}${utSub(x.n + ' kayıt')}</td>${utCells(x, g.p)}</tr>`).join('');
+    return html;
+  }).join('') : '<tr><td colspan="9" class="empty">Seçili dönemde kayıt yok.</td></tr>';
+}
+['utPeriod', 'utMonth', 'utFrom', 'utTo', 'utSearch'].forEach(id => { $(id).oninput = $(id).onchange = renderUrunTakip; });
+$('utBody').onclick = ev => { const tr = ev.target.closest('tr[data-ut]'); if (!tr) return; const k = tr.dataset.ut; if (utOpen.has(k)) utOpen.delete(k); else utOpen.add(k); renderUrunTakip(); };
+
 function renderVerimTrend(groupBy) {
   const now = new Date();
   const months = [];
@@ -4110,7 +4186,7 @@ $('lockPass').onkeydown = e => { if (e.key==='Enter') $('lockBtn').click(); };
 
 function showSubtab(name) {
   document.querySelectorAll('.subtab').forEach(x=>x.classList.toggle('on', x.dataset.subtab===name));
-  ['stok','urun','malzeme','vardiya-duzeni','vardiya','kullanici','audit','genel','yedek','makine'].forEach(n=>{
+  ['stok','urun','utakip','malzeme','vardiya-duzeni','vardiya','kullanici','audit','genel','yedek','makine'].forEach(n=>{
     const el = $('subtab-'+n); if (el) el.classList.toggle('hide', n!==name);
   });
   if (name==='yedek') renderBackupPage();
@@ -4120,6 +4196,7 @@ function showSubtab(name) {
   if (name==='vardiya') renderShiftTeams();
   if (name==='genel') { loadSettingsUI(); loadServerInfo(); }
   if (name==='makine') renderMachines();
+  if (name==='utakip') renderUrunTakip();
 }
 document.querySelectorAll('.subtab').forEach(t=>t.onclick = () => showSubtab(t.dataset.subtab));
 
@@ -4148,6 +4225,7 @@ function renderAll0() {
   if (getSession()?.isAdmin) {
     renderUsers();
     if (!$('subtab-audit').classList.contains('hide')) renderAudit();
+    if (!$('subtab-utakip').classList.contains('hide')) renderUrunTakip();
   }
 }
 
