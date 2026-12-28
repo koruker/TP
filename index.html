@@ -570,6 +570,14 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
       <tbody id="verimBody"></tbody>
     </table></div>
   </div>
+  <div class="card">
+    <h2>Fire / Hurda ağırlığı</h2>
+    <div class="hint" style="margin-top:0">Yukarıdaki dönem ve filtrelere göre. <b>İşlenmiş hurda</b>: Adet olarak girilenler × ürünün işlenmiş ağırlığı. <b>Ham fire</b>: Boy / Kg / Çubuk olarak girilenler. Stok sıfırlamalar sayılmaz.</div>
+    <div class="tw" style="margin-top:8px"><table>
+      <thead><tr><th>Ürün kodu</th><th class="num">İşlenmiş hurda (adet)</th><th class="num">İşlenmiş hurda (kg)</th><th class="num">Ham fire (kg)</th></tr></thead>
+      <tbody id="hurdaBody"></tbody>
+    </table></div>
+  </div>
 </section>
 
 <section id="tab-ayarlar" class="hide">
@@ -646,6 +654,7 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
           <div><label>Kategori</label><input id="pCat" list="catList" placeholder="ör. Cıvata" autocomplete="off"><datalist id="catList"></datalist></div>
           <div><label>Ham malzeme (stok) — isteğe bağlı</label><select id="pStock"></select></div>
           <div><label>Ham boy (mm) — çubuk için</label><input id="pRaw" inputmode="decimal" placeholder="ör. 53"></div>
+          <div><label>İşlenmiş ağırlık (g/adet)</label><input id="pFw" inputmode="decimal" placeholder="ör. 85"></div>
           <div><label>Kullanılabilir boy (mm)</label><input id="pMax" inputmode="decimal" placeholder="ör. 2700"></div>
           <div><label>Kesim/işleme payı (mm)</label><input id="pKerf" inputmode="decimal" placeholder="ör. 3"></div>
           <div><label>Proses süresi (sn/adet)</label><input id="pProcSec" inputmode="decimal" placeholder="ör. 28.8"></div>
@@ -653,7 +662,8 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
         </div>
         <div class="hint">
           <b>Çubuktan çıkan = ⌊ Kullanılabilir boy ÷ (Ham boy + Kesim payı) ⌋.</b><br>
-          <b>Proses süresi</b> girilirse Üretim Takip'te Verim sütunu hesaplanır.
+          <b>Proses süresi</b> girilirse Üretim Takip'te Verim sütunu hesaplanır.<br>
+          <b>İşlenmiş ağırlık</b> girilirse fire penceresinde <b>Adet</b> olarak yazılan hurdaların kg takibi yapılır (stok yine ham boya göre düşer).
         </div>
       </div>
       <div class="card">
@@ -661,9 +671,9 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
         <div id="pTools"><input id="pSearch" placeholder="🔍 Kod / kategori ara"><select id="pCatFilter"></select><select id="pSort"><option value="code">Sırala: Kod (A→Z)</option><option value="codeDesc">Kod (Z→A)</option><option value="cat">Kategori</option><option value="stock">Ham malzeme</option><option value="raw">Ham boy</option><option value="made">Toplam üretilen</option><option value="used">Toplam eksilen</option></select><button class="btn sm sec" id="pClear">Temizle</button></div>
         <div class="tw"><table>
           <thead><tr id="prodHead">
-            <th data-sort="code">Ürün kodu ▾</th><th data-sort="cat">Kategori</th><th data-sort="stock">Ham malzeme</th><th data-sort="raw">Ham boy (mm)</th>
+            <th data-sort="code">Ürün kodu ▾</th><th data-sort="cat">Kategori</th><th data-sort="stock">Ham malzeme</th><th data-sort="raw">Ham boy (mm)</th><th>İşlenmiş ağırlık (g)</th>
             <th>Kullanılabilir</th><th>Kesim payı</th><th>Proses (sn) / makine</th>
-            <th class="num">Çubuktan çıkan</th><th class="num" data-sort="made">Toplam üretilen</th><th class="num" data-sort="used">Toplam eksilen</th>
+            <th class="num">Çubuktan çıkan</th><th class="num" data-sort="made">Toplam üretilen</th><th class="num" data-sort="used">Toplam eksilen</th><th class="num">İşlenmiş hurda</th>
           </tr></thead>
           <tbody id="prodBody"></tbody>
         </table></div>
@@ -1525,6 +1535,7 @@ function normalize(j) {
     if (typeof p.procSec !== 'number' || !isFinite(p.procSec) || p.procSec < 0) p.procSec = 0;
     if (!p.pm || typeof p.pm !== 'object' || Array.isArray(p.pm)) p.pm = {};
     if (!Array.isArray(p.ph)) p.ph = [];
+    if (typeof p.fw !== 'number' || !isFinite(p.fw) || p.fw < 0) p.fw = 0;
   });
 
   if (!Array.isArray(j.entries)) {
@@ -1673,6 +1684,9 @@ function fireOne(e, f) {
   return f.u === 'boy' ? f.v / per : f.u === 'kg' ? f.v / (wmm * per) : 0;
 }
 const fireParts = e => fireList(e).reduce((t, f) => t + fireOne(e, f), 0);
+/* İşlenmiş hurda: yalnızca Adet olarak yazılan fire satırları (boy/kg/çubuk = ham malzeme fire, z = stok sıfırlama) */
+const scrapParts = e => fireList(e).reduce((t, f) => t + (f.u === 'adet' && !f.z && f.v > 0 ? f.v : 0), 0);
+const rawGram = (s, p) => s && p && !isCountS(s) && s.l > 0 && p.raw > 0 ? bw(s) / s.l * p.raw * 1000 : 0;
 const fireZero = e => fireList(e).some(f => f.z);
 const fireBtnText = e => { const n = fireParts(e); return fireZero(e) && n > 0 ? 'Stok sıfırlandı' : n > 0 ? fmt(Math.round(n * 10) / 10) + ' ad' : 'Fire'; };
 function agg() {
@@ -2324,19 +2338,21 @@ function renderProducts() {
   const b = $('prodBody');
   if (V2READY) updateCatUi();
   const PL = V2READY ? viewProducts() : S.products;
-  if (!S.products.length) { b.innerHTML = '<tr><td colspan="10" class="empty">Henüz ürün kodu eklenmedi.</td></tr>'; return; }
-  if (!PL.length) { b.innerHTML = '<tr><td colspan="10" class="empty">Filtreye uyan ürün kodu yok.</td></tr>'; updateCodeFilterList(); return; }
+  if (!S.products.length) { b.innerHTML = '<tr><td colspan="12" class="empty">Henüz ürün kodu eklenmedi.</td></tr>'; return; }
+  if (!PL.length) { b.innerHTML = '<tr><td colspan="12" class="empty">Filtreye uyan ürün kodu yok.</td></tr>'; updateCodeFilterList(); return; }
   b.innerHTML = PL.map(p=>`<tr data-id="${p.id}">
       <td><b>${esc(p.code)}</b> <button class="btn sm del" data-act="pdel" title="Sil">✕</button></td>
       <td><input data-f="cat" list="catList" value="${esc(p.cat||'')}" placeholder="—" autocomplete="off" style="width:120px"></td>
       <td><select data-f="stock">${stockOptions(p.stockId)}</select></td>
       <td><input data-f="raw" inputmode="decimal" value="${p.raw?rnd(p.raw,2):''}" style="width:80px"></td>
+      <td><input data-f="fw" inputmode="decimal" value="${p.fw>0?rnd(p.fw,2):''}" placeholder="—" style="width:80px"></td>
       <td><input data-f="maxLen" inputmode="decimal" value="${p.maxLen!=null&&p.maxLen>0?rnd(p.maxLen,2):''}" placeholder="çubuk" style="width:90px"></td>
       <td><input data-f="kerf" inputmode="decimal" value="${p.kerf!=null?rnd(p.kerf,2):''}" placeholder="${rnd(S.settings.kerf||0,2)}" style="width:70px"></td>
       <td><input data-f="procSec" inputmode="decimal" value="${p.procSec?rnd(p.procSec,2):''}" placeholder="genel sn" style="width:70px" title="Genel süre (makineye özel süre yoksa)"> <button class="btn sm sec" data-act="pmach" title="Makineye göre süre">⚙${Object.values(p.pm||{}).filter(x=>x>0).length||''}</button></td>
       <td class="num" data-c="parts"></td>
       <td class="num" data-c="made"></td>
       <td class="num" data-c="use"></td>
+      <td class="num" data-c="scrap"></td>
     </tr>`).join('');
   document.querySelectorAll('#prodBody tr[data-id]').forEach(updateProdRow);
   updateCodeFilterList();
@@ -2354,6 +2370,10 @@ function updateProdRow(tr) {
     cell.title = `Kullanılabilir ${fmt(u)} ÷ (${fmt(p.raw)}+${fmt(k)}) = ${ratio.toFixed(2)} → ${pp}`;
   }
   tr.querySelector('[data-c=made]').textContent = fmt(madeP(p))+' adet';
+  const sn = S.entries.reduce((t, e) => e.fire && prodByCode(e.code) === p ? t + scrapParts(e) : t, 0);
+  tr.querySelector('[data-c=scrap]').textContent = sn > 0 ? fmt(sn, 2) + ' adet' + (p.fw > 0 ? ' · ' + fmt(sn * p.fw / 1000, 3) + ' kg' : '') : '—';
+  const fi = tr.querySelector('[data-f=fw]'), rg = rawGram(s, p), over = p.fw > 0 && rg > 0 && p.fw > rg;
+  fi.style.borderColor = over ? 'var(--red)' : ''; fi.title = over ? 'İşlenmiş ağırlık ham ağırlıktan (' + fmt(rg, 1) + ' g) büyük, kontrol edin' : rg > 0 ? 'Ham ağırlık ≈ ' + fmt(rg, 1) + ' g' : '';
   const ub = usedBarsP(p);
   tr.querySelector('[data-c=use]').innerHTML = (s && !isCountS(s)) ? `${fmt(ub)} çubuk · ${fmt(ub*bw(s))} kg` : '—';
 }
@@ -2362,6 +2382,7 @@ $('prodBody').addEventListener('input', e=>{
   const tr = e.target.closest('tr[data-id]'); if (!tr) return;
   const f = e.target.dataset.f, p = prodById(tr.dataset.id); if (!p) return;
   if (f==='raw') p.raw = num(e.target.value);
+  else if (f==='fw') p.fw = Math.max(0, num(e.target.value));
   else if (f==='maxLen') { const v = e.target.value.trim(); p.maxLen = v===''?null:Math.max(0,num(v)); }
   else if (f==='kerf') { const v = e.target.value.trim(); p.kerf = v===''?null:Math.max(0,num(v)); }
   else if (f==='procSec') procEdit(p, Math.max(0, num(e.target.value)), p.pm || {});
@@ -2452,10 +2473,12 @@ function openFire(id) {
   const per = p.raw + prodKerf(p), wmm = !cnt && st.l > 0 ? bw(st) / st.l : 0, ok3 = !cnt && per > 0 && wmm > 0, pp = partsPer(st, p);
   $('fireWho').textContent = (en.machine ? en.machine + ' · ' : '') + p.code;
   const dis = ok3 ? '' : ' disabled', disC = (!cnt && pp > 0) ? '' : ' disabled';
-  const rowH = f => { const o = {adet: '', boy: '', kg: '', cubuk: ''}; if (f && f.v > 0) o[f.u] = f.v; return `<div class="fireRow" data-last="${f && f.v > 0 ? f.u : 'adet'}"${f && f.z ? ' data-z="1"' : ''} style="margin:3px 0 8px"><div class="fireZ" style="font-size:11px;font-weight:700;color:var(--red);${f && f.z ? '' : 'display:none'}">Stok sıfırlandı</div><div class="row" style="flex-wrap:nowrap;gap:6px;align-items:center"><input data-k="adet" inputmode="decimal" placeholder="Adet" style="width:84px" value="${o.adet}"><input data-k="boy" inputmode="decimal" placeholder="Boy (mm)" style="width:96px" value="${o.boy}"${dis}><input data-k="kg" inputmode="decimal" placeholder="Kg" style="width:84px" value="${o.kg}"${dis}><input data-k="cubuk" inputmode="decimal" placeholder="Çubuk" style="width:84px" value="${o.cubuk}"${disC}><button class="btn sm del" type="button" data-k="x" title="Sil">✕</button></div><input data-k="n" placeholder="Açıklama (isteğe bağlı)" maxlength="120" style="width:100%;margin-top:4px" value="${esc(f && f.n || '')}"></div>`; };
+  const rowH = f => { const o = {adet: '', boy: '', kg: '', cubuk: ''}; if (f && f.v > 0) o[f.u] = f.v; return `<div class="fireRow" data-last="${f && f.v > 0 ? f.u : 'adet'}"${f && f.z ? ' data-z="1"' : ''} style="margin:3px 0 8px"><div class="fireZ" style="font-size:11px;font-weight:700;color:var(--red);${f && f.z ? '' : 'display:none'}">Stok sıfırlandı</div><div class="row" style="flex-wrap:nowrap;gap:6px;align-items:center"><input data-k="adet" inputmode="decimal" placeholder="Adet" style="width:84px" value="${o.adet}"><input data-k="boy" inputmode="decimal" placeholder="Boy (mm)" style="width:96px" value="${o.boy}"${dis}><input data-k="kg" inputmode="decimal" placeholder="Kg" style="width:84px" value="${o.kg}"${dis}><input data-k="cubuk" inputmode="decimal" placeholder="Çubuk" style="width:84px" value="${o.cubuk}"${disC}><button class="btn sm del" type="button" data-k="x" title="Sil">✕</button></div><input data-k="n" placeholder="Açıklama (isteğe bağlı)" maxlength="120" style="width:100%;margin-top:4px" value="${esc(f && f.n || '')}"><div class="fireW" style="font-size:11px;color:var(--mut)"></div></div>`; };
   const partsOf = (r) => { const g = k => num(r.querySelector('[data-k=' + k + ']').value), u = r.dataset.last; return u === 'adet' ? g('adet') : u === 'cubuk' ? g('cubuk') * pp : !ok3 ? 0 : u === 'boy' ? g('boy') / per : g('kg') / (wmm * per); };
   const fill = r => {
-    const parts = partsOf(r), u = r.dataset.last, set = (k, v) => { if (k !== u) r.querySelector('[data-k=' + k + ']').value = v; };
+    const parts = partsOf(r), u = r.dataset.last, hurda = p.fw > 0 && u === 'adet' && !r.dataset.z && parts > 0;
+    r.querySelector('.fireW').textContent = hurda ? 'İşlenmiş hurda: ' + fmt(parts * p.fw / 1000, 3) + ' kg' : '';
+    const set = (k, v) => { if (k !== u) r.querySelector('[data-k=' + k + ']').value = v; };
     set('adet', parts > 0 ? rnd(parts, 2) : ''); if (pp > 0 && !cnt) set('cubuk', parts > 0 ? rnd(parts / pp, 3) : ''); if (ok3) { set('boy', parts > 0 ? rnd(parts * per, 1) : ''); set('kg', parts > 0 ? rnd(parts * per * wmm, 3) : ''); }
   };
   const info = () => {
@@ -2516,12 +2539,13 @@ $('pAdd').onclick = async () => {
   if (bar && raw>s.l && !(await askYes('Ham boy çubuk boyundan uzun, eklensin mi?'))) return;
   const maxTxt = $('pMax').value.trim(), kerfTxt = $('pKerf').value.trim();
   const procTxt = $('pProcSec').value.trim();
+  const fw = Math.max(0, num($('pFw').value));
   const maxLen = maxTxt===''?null:Math.max(0,num(maxTxt));
   const kerf = kerfTxt===''?null:Math.max(0,num(kerfTxt));
   const procSec = procTxt==='' ? 0 : Math.max(0, num(procTxt));
-  S.products.push({id:uid(), code, cat:$('pCat').value.trim(), stockId:sid||'', raw:bar&&raw>0?raw:0, maxLen:bar?maxLen:null, kerf:bar?kerf:null, procSec});
-  logAction('ürün_ekle', code + (s ? ' → ' + label(s) : ' (yalnızca adet takibi)') + (bar&&raw>0 ? ' ham ' + raw + 'mm' : '') + (procSec?' · proses '+procSec+'sn':''));
-  $('pCode').value=''; $('pCat').value=''; $('pRaw').value=''; $('pMax').value=''; $('pKerf').value=''; $('pProcSec').value='';
+  S.products.push({id:uid(), code, cat:$('pCat').value.trim(), stockId:sid||'', raw:bar&&raw>0?raw:0, maxLen:bar?maxLen:null, kerf:bar?kerf:null, procSec, fw});
+  logAction('ürün_ekle', code + (s ? ' → ' + label(s) : ' (yalnızca adet takibi)') + (bar&&raw>0 ? ' ham ' + raw + 'mm' : '') + (procSec?' · proses '+procSec+'sn':'') + (fw>0?' · işlenmiş '+fw+'g':''));
+  $('pCode').value=''; $('pCat').value=''; $('pRaw').value=''; $('pMax').value=''; $('pKerf').value=''; $('pProcSec').value=''; $('pFw').value='';
   save(); renderAll();
 };
 
@@ -3850,7 +3874,25 @@ function renderVerim() {
     }).join('');
   }
 
+  renderHurda(entries);
   renderVerimTrend(groupBy);
+}
+
+function renderHurda(entries) {
+  const m = new Map();
+  entries.forEach(e => {
+    if (!e.fire) return; const p = prodByCode(e.code); if (!p) return;
+    const all = fireParts(e), hn = scrapParts(e), zn = fireList(e).reduce((t, f) => t + (f.z ? fireOne(e, f) : 0), 0), ham = Math.max(0, all - hn - zn);
+    if (!(hn > 0 || ham > 0)) return;
+    const g = m.get(p) || {hn: 0, ham: 0}; g.hn += hn; g.ham += ham; m.set(p, g);
+  });
+  let tn = 0, tk = 0, th = 0, miss = false;
+  const rows = [...m].sort((a, b) => a[0].code.localeCompare(b[0].code, 'tr')).map(([p, g]) => {
+    const s = stockById(p.stockId), hk = g.hn * (p.fw || 0) / 1000, rk = g.ham * (rawGram(s, p) / (p.raw || 1)) * (p.raw + prodKerf(p)) / 1000;
+    tn += g.hn; tk += hk; th += rk || 0; if (g.hn > 0 && !(p.fw > 0)) miss = true;
+    return `<tr><td><b>${esc(p.code)}</b></td><td class="num">${g.hn > 0 ? fmt(g.hn, 2) : '—'}</td><td class="num">${g.hn > 0 ? (p.fw > 0 ? fmt(hk, 3) + ' kg' : '<span class="warnTxt">ağırlık yok</span>') : '—'}</td><td class="num">${rk > 0 ? fmt(rk, 3) + ' kg' : '—'}</td></tr>`;
+  });
+  $('hurdaBody').innerHTML = rows.length ? rows.join('') + `<tr><td><b>Toplam</b></td><td class="num"><b>${fmt(tn, 2)}</b></td><td class="num"><b>${fmt(tk, 3)} kg${miss ? ' *' : ''}</b></td><td class="num"><b>${fmt(th, 3)} kg</b></td></tr>` : '<tr><td colspan="4" class="empty">Seçili dönemde fire / hurda kaydı yok.</td></tr>';
 }
 
 function renderVerimTrend(groupBy) {
@@ -5491,7 +5533,7 @@ function applyRemoteOp(op) {
 /* ---- değişiklik farkı → işlemler + hareket kaydı metinleri ---- */
 const ELBL = {target: 'Hedef', machine: 'Makine', code: 'Ürün kodu', qty: 'Adet', date: 'Tarih', shift: 'Vardiya', team: 'Ekip', op: 'Operatör', note: 'Açıklama', dur: 'Duruş', fire: 'Fire/Hurda'};
 const SLBL = {d: 'Çap', l: 'Boy', w: 'Çubuk kg', qty: 'Adet', date: 'Son geliş', warn: 'Uyarı limiti', matId: 'Malzeme', wManual: null};
-const PLBL = {cat: 'Kategori', code: 'Kod', stockId: 'Stok', raw: 'Ham boy', maxLen: 'Maks boy', kerf: 'Kesim payı'};
+const PLBL = {cat: 'Kategori', code: 'Kod', stockId: 'Stok', raw: 'Ham boy', maxLen: 'Maks boy', kerf: 'Kesim payı', fw: 'İşlenmiş ağırlık (g)'};
 const MLBL = {name: 'Ad', dens: 'Yoğunluk', note: 'Not'};
 const SETLBL = {warn: 'Genel uyarı limiti', kerf: 'Kesim payı', dens: 'Yoğunluk', hideYield: 'Verim kolonu gizli', hiddenCols: 'Gizli kolonlar'};
 const COLCAT = {stocks: 'Stok', products: 'Ürün', materials: 'Malzeme'};
