@@ -1008,7 +1008,7 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
 <div id="pmModal" class="modal hide">
   <div class="modalCard" style="max-width:720px;width:96%;max-height:90vh;overflow:auto">
     <h3 style="margin:0 0 6px">Makineye göre süre ve kesim: <span id="pmWho"></span></h3>
-    <div style="font-size:12px;color:var(--mut);margin-bottom:6px">Boş bırakılan alan için <b>Genel</b> satırı geçerlidir (proses süresi hiç yoksa 1 sn). <b>Çubuk değiştirme</b> süresi çubuktan çıkan adede bölünüp her parçanın süresine eklenir. <b>Ön kesim</b> her çubuğun kullanılabilir boyundan düşülür.</div>
+    <div style="font-size:12px;color:var(--mut);margin-bottom:6px">Boş bırakılan alan için <b>Genel</b> satırı geçerlidir (proses süresi hiç yoksa 1 sn). <b>Çubuk değiştirme</b> süresi, satırda harcanan her tam çubuk için bir kez eklenir (22,47 çubuk harcandıysa 22 kez). <b>Ön kesim</b> her çubuğun kullanılabilir boyundan düşülür.</div>
     <div id="pmBox" class="tw"></div>
     <div class="row" style="margin-top:10px"><button class="btn" id="pmSave">Kaydet</button><button class="btn sec" id="pmCancel">Vazgeç</button></div>
   </div>
@@ -1256,13 +1256,18 @@ function specAt(p, e) {
   const c = mcVal(v.cm, mk), f = mcVal(v.fc, mk);
   return {sec, chg: c !== undefined ? c : (v.cgen || 0), cut: f !== undefined ? f : (v.fgen || 0)};
 }
-/* adet başı standart süre = proses + (çubuk değiştirme ÷ bir çubuktan çıkan) */
+/* satırın standart süresi = adet × proses + (harcanan her tam çubuk için bir) çubuk değiştirme; dönen değer adet başına ortalamadır.
+   Harcanan çubuk = (adet + fire) ÷ çubuktan çıkan; "Kalanı sıfırla" satırları sayılmaz. */
+function barChanges(p, e) {
+  const pp = partsPer(stockById(p.stockId), p, e); if (!(pp > 0) || !e) return 0;
+  const fire = fireList(e).reduce((t, f) => t + (f.z ? 0 : fireOne(e, f)), 0);
+  return Math.floor(((e.qty || 0) + fire) / pp + 1e-9);
+}
 function procFor(p, e) {
   if (!p) return 0;
   const x = specAt(p, e); if (!(x.sec > 0)) return 0;
-  if (!(x.chg > 0)) return x.sec;
-  const pp = partsPer(stockById(p.stockId), p, e);
-  return pp > 0 ? x.sec + x.chg / pp : x.sec;
+  const q = (e && e.qty) || 0;
+  return x.chg > 0 && q > 0 ? x.sec + barChanges(p, e) * x.chg / q : x.sec;
 }
 const hasCutVer = v => v && (v.fgen > 0 || (v.fc && Object.values(v.fc).some(x => x > 0)));
 const hasCut = p => !!(p && (hasCutVer(p) || (p.ph && p.ph.some(hasCutVer))));
@@ -1316,8 +1321,8 @@ function yieldTitle(e) {
   }
   const total = availSeconds(e);
   const p = prodByCode(e.code);
-  const ps = procFor(p, e), x = specAt(p, e), pp = partsPer(stockById(p.stockId), p, e);
-  return `${e.qty} × ${fmt(ps)} sn${e.machine ? ' (' + e.machine + ')' : ''}${x.chg > 0 && pp > 0 ? ' [proses ' + fmt(x.sec) + ' + çubuk değiştirme ' + fmt(x.chg) + ' sn ÷ ' + pp + ' adet]' : ''} = ${(e.qty*ps).toFixed(1)} sn / ${total} sn = %${y.toFixed(1)}${durMin(e) > 0 ? ' (vardiya − ' + Math.round(durMin(e)) + ' dk duruş)' : ''}`;
+  const ps = procFor(p, e), x = specAt(p, e), n = x.chg > 0 ? barChanges(p, e) : 0;
+  return `${e.qty} × ${fmt(x.sec)} sn${e.machine ? ' (' + e.machine + ')' : ''}${n > 0 ? ' + ' + n + ' çubuk değişimi × ' + fmt(x.chg) + ' sn' : ''} = ${(e.qty*ps).toFixed(1)} sn / ${total} sn = %${y.toFixed(1)}${durMin(e) > 0 ? ' (vardiya − ' + Math.round(durMin(e)) + ' dk duruş)' : ''}`;
 }
 function yieldClass(y) {
   if (y === null || y === undefined) return 'na';
