@@ -1033,6 +1033,16 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
     </div>
   </div>
 </div>
+<div id="mrModal" class="modal hide">
+  <div class="modalCard">
+    <p id="mrMsg" style="white-space:pre-line;font-size:15px;margin:0 0 14px"></p>
+    <div class="row" style="margin-top:0;flex-wrap:wrap">
+      <button class="btn" id="mrAll">Geçmişi de değiştir</button>
+      <button class="btn sec" id="mrNew">Yalnız bundan sonrası</button>
+      <button class="btn sec" id="mrNo">Vazgeç</button>
+    </div>
+  </div>
+</div>
 <div id="ynModal" class="modal hide">
   <div class="modalCard">
     <p id="ynMsg" style="white-space:pre-line;font-size:15px;margin:0 0 14px"></p>
@@ -2577,7 +2587,7 @@ function renderMachines() {
     const count = S.entries.filter(e => !isBlank(e) && e.machine === m).length;
     const total = S.entries.filter(e => !isBlank(e) && e.machine === m).reduce((a,e)=>a+(e.qty||0),0);
     return `<tr>
-      <td><b>${esc(m)}</b></td>
+      <td><input data-mc="${esc(m)}" value="${esc(m)}" maxlength="40" autocomplete="off" title="Adı değiştirmek için yazıp Enter'a basın" style="font-weight:700;width:180px"></td>
       <td class="num">${count}</td>
       <td class="num">${fmt(total)} adet</td>
       <td><button class="btn sm del" data-act="mcdel" data-name="${esc(m)}">Sil</button></td>
@@ -2595,6 +2605,51 @@ $('machineBody').onclick = async e => {
     save(); renderMachines(); updateMachineDatalist();
   }
 };
+/* Makine adı değiştirme: 'all' = geçmiş kayıtlar da, 'new' = yalnız bundan sonrası, null = vazgeç */
+function askRename(msg, allowAll) {
+  return new Promise(resolve => {
+    $('mrMsg').textContent = msg; $('mrAll').classList.toggle('hide', !allowAll); $('mrModal').classList.remove('hide');
+    const done = v => { $('mrModal').classList.add('hide'); document.removeEventListener('keydown', key, true); resolve(v); };
+    const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(null); } };
+    document.addEventListener('keydown', key, true);
+    $('mrAll').onclick = () => done('all'); $('mrNew').onclick = () => done('new'); $('mrNo').onclick = () => done(null);
+  });
+}
+function renameMachine(old, name, all) {
+  const ok = normC(old), same = ok === normC(name);
+  S.machines = S.machines.map(x => x === old ? name : x);
+  if (all) S.entries.forEach(e => { if (e.machine && normC(e.machine) === ok) e.machine = name; });
+  /* makineye özel süreler: geçmiş değişmiyorsa eski ad da kalır ki eski kayıtların verimi bozulmasın */
+  S.products.forEach(p => {
+    const move = (mt, current) => {
+      if (!mt) return mt;
+      const k = Object.keys(mt).find(x => normC(x) === ok); if (k === undefined) return mt;
+      const o = Object.assign({}, mt); if (current || o[name] === undefined) o[name] = mt[k];
+      if ((all || same) && k !== name) delete o[k];
+      return o;
+    };
+    p.pm = move(p.pm, true); (p.ph || []).forEach(v => { v.mt = move(v.mt, false); });
+  });
+}
+$('machineBody').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input[data-mc]')) e.target.blur(); });
+$('machineBody').addEventListener('change', async e => {
+  const inp = e.target.closest('input[data-mc]'); if (!inp) return;
+  const old = inp.dataset.mc, name = inp.value.trim();
+  if (!name || name === old) { inp.value = old; return; }
+  if (S.machines.some(x => x !== old && normC(x) === normC(name))) { inp.value = old; toast('Bu adda bir makine zaten var.'); return; }
+  const n = S.entries.filter(x => !isBlank(x) && x.machine && normC(x.machine) === normC(old)).length;
+  let mode = 'new';
+  if (n) {
+    const adm = isAdm();
+    mode = await askRename(old + ' → ' + name + '\n\nBu makinenin ' + n + ' geçmiş kaydı var. ' + (adm ? 'Geçmiş kayıtlardaki makine adı da değiştirilsin mi?' : 'Geçmiş kayıtlar eski adla kalır (geçmişi yalnız yönetici değiştirebilir).'), adm);
+    if (!mode) { renderMachines(); return; }
+  }
+  if (!S.machines.includes(old)) { renderMachines(); return; }
+  renameMachine(old, name, mode === 'all');
+  logAction('makine_düzenle', old + ' → ' + name + (n ? (mode === 'all' ? ' (geçmiş ' + n + ' kayıt dahil)' : ' (geçmiş kayıtlar değişmedi)') : ''));
+  save(); renderAll();
+  toast('Makine adı güncellendi: ' + name);
+});
 $('mcAdd').onclick = () => {
   const name = $('mcName').value.trim();
   if (!name) { alert('Makine adı girin.'); return; }
@@ -2931,7 +2986,7 @@ $('uAdd').onclick = async () => {
 const ACTION_LABELS = {
   'stok_ekle': 'Stok ekle', 'stok_düzenle': 'Stok düzenle', 'stok_sil': 'Stok sil', 'stok_geliş': 'Stok geliş',
   'ürün_ekle': 'Ürün ekle', 'ürün_sil': 'Ürün sil',
-  'makine_ekle': 'Makine ekle', 'makine_sil': 'Makine sil',
+  'makine_ekle': 'Makine ekle', 'makine_düzenle': 'Makine düzenle', 'makine_sil': 'Makine sil',
   'malzeme_ekle': 'Malzeme ekle', 'malzeme_düzenle': 'Malzeme düzenle', 'malzeme_sil': 'Malzeme sil',
   'kullanıcı_ekle': 'Kullanıcı ekle', 'kullanıcı_sil': 'Kullanıcı sil', 'rol_değiştir': 'Rol değiştir',
   'vardiya_ekle': 'Vardiya ekle', 'vardiya_düzenle': 'Vardiya düzenle', 'vardiya_sil': 'Vardiya sil',
@@ -3445,7 +3500,7 @@ function autofill(en) {
     else if (prev && prev.op) en.op = prev.op;
     else if (S.settings.lastOp) en.op = S.settings.lastOp;
   }
-  if (!en.machine && prev && prev.machine) en.machine = prev.machine;
+  if (!en.machine && prev && prev.machine && (!S.machines.length || S.machines.includes(prev.machine))) en.machine = prev.machine;
   delete en.ins;
 }
 function syncRow(tr, en, skip) {
