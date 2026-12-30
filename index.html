@@ -111,6 +111,14 @@ body:not(.is-adm) .adm{display:none!important}
 .np-diger .subtab[data-subtab=makine],.np-diger .subtab[data-subtab=malzeme],.np-diger .subtab[data-subtab=vardiya-duzeni],.np-diger .subtab[data-subtab=vardiya],.np-diger #subtab-makine,.np-diger #subtab-malzeme,.np-diger #subtab-vardiya-duzeni,.np-diger #subtab-vardiya{display:none!important}
 .np-takip .tab[data-tab=takip]{display:none}
 .np-takipYaz #selBar,.np-takipYaz #tab-takip table.xl .xbtn,.np-takipYaz #tab-takip table.xl .calbtn{display:none}
+#prgBar{display:flex;gap:6px;margin-bottom:10px}
+#tab-takip.prgMode>:not(#prgBar):not(#prgPanel){display:none!important}
+body.prgMode #toLast{display:none!important}
+#prgPanel .bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}#prgPanel .bar>*{width:auto}#prgPanel .bar input{width:230px}
+#prgPanel table{min-width:1300px}#prgPanel .pg{display:flex;gap:4px;align-items:center;flex-wrap:wrap;max-width:300px}#prgPanel .pg small{width:100%;color:var(--mut);font-size:11px}
+#prgMsg{text-align:center;padding:30px 10px;color:var(--mut)}#prgPanel .pmain{background:#f5f9ff}#prgPanel .pback{background:#fbf7ff}
+#prgModal .modalCard{max-width:680px;max-height:92vh;overflow:auto}#prgModal pre,#prgModal textarea{font-family:ui-monospace,Consolas,monospace;font-size:13px;line-height:1.45;width:100%}
+#prgModal pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:12px;max-height:52vh;overflow:auto;margin:0}#prgModal textarea{height:52vh;resize:vertical;border:1px solid var(--line);border-radius:7px;padding:10px;box-sizing:border-box}
 .permGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:4px 14px;margin:6px 0}
 #toLast{position:fixed;right:16px;bottom:18px;z-index:30;background:var(--pri);color:#fff;border:0;border-radius:22px;padding:11px 16px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.3)}
 #toLast:hover{background:#1858c0}
@@ -423,6 +431,7 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
 <main>
 
 <section id="tab-takip">
+  <div id="prgBar" class="hide"><button class="subtab on" data-prgtab="list">📋 Üretim Listesi</button><button class="subtab" data-prgtab="prg">🧾 Makine Programları</button></div>
   <div class="card">
     <h2 style="margin:0 0 10px;font-size:14px;color:var(--mut);font-weight:600">📦 Stok Durumu</h2>
     <div id="stockCards" class="skgrid"></div>
@@ -601,6 +610,7 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
         <button class="subtab on" data-subtab="stok">📦 Stok</button>
         <button class="subtab" data-subtab="urun">🔩 Ürün Kodları</button>
         <button class="subtab adm" data-subtab="utakip">📊 Ürün Takip</button>
+        <button class="subtab adm" data-subtab="programlar">🧾 Makine Programları</button>
         <button class="subtab" data-subtab="makine">⚙️ Makineler</button>
         <button class="subtab" data-subtab="malzeme">🧪 Malzeme Türleri</button>
         <button class="subtab" data-subtab="vardiya-duzeni">🕐 Vardiya Düzeni</button>
@@ -877,6 +887,21 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
       </div>
     </div>
 
+    <div id="subtab-programlar" class="hide adm">
+      <div id="prgPanel" class="card">
+        <div id="prgMsg" class="hide"><p id="prgMsgT"></p><button class="btn" id="prgRetry">Tekrar dene</button></div>
+        <div id="prgMain" class="hide">
+        <div class="bar">
+          <input id="prgQ" placeholder="🔍 Program adı / numarası ara">
+          <select id="prgFc"></select><select id="prgFm"></select>
+          <button class="btn" id="prgAdd">＋ Program ekle</button>
+        </div>
+        <div class="tw"><table><thead><tr><th>Program adı</th><th>Program no</th><th>Ürün kodu</th><th>Makine</th><th>Açıklama</th><th class="pmain">Main programı</th><th class="pback">Back programı</th><th></th></tr></thead><tbody id="prgBody"></tbody></table></div>
+        </div>
+        <input type="file" id="prgFile" class="hide">
+      </div>
+    </div>
+
     <div id="subtab-yedek" class="hide adm">
       <div class="card admin-only" id="cbCard">
         <h2>☁ Bulut yedekleri</h2>
@@ -1044,6 +1069,7 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
     </div>
   </div>
 </div>
+<div id="prgModal" class="modal hide"><div class="modalCard" id="prgBox"></div></div>
 <div id="ynModal" class="modal hide">
   <div class="modalCard">
     <p id="ynMsg" style="white-space:pre-line;font-size:15px;margin:0 0 14px"></p>
@@ -1462,7 +1488,11 @@ const PERMS = [
   ['stokGelis',  'Stoğa geliş (+ Geliş) girme', false],
   ['urunEkle',   'Ürün kodu ekleme', false],
   ['urunDuzenle','Ürün kodunu düzeltme / silme', false],
-  ['diger',      'Makine, malzeme, vardiya ve operatör ayarları', false]
+  ['diger',      'Makine, malzeme, vardiya ve operatör ayarları', false],
+  ['prgGor',     'Makine Programları sekmesini görme / indirme', false],
+  ['prgEkle',    'Makine programı ekleme', false],
+  ['prgDuzenle', 'Makine programı düzenleme', false],
+  ['prgSil',     'Makine programı silme', false]
 ];
 const permDefault = k => { const d = PERMS.find(p => p[0] === k); return d && d[2] === null ? !(S && S.settings && S.settings.hideYield) : !!(d && d[2]); };
 function can(k, u) {
@@ -1479,7 +1509,9 @@ function applyPerms() {
   c('stokForm', !(can('stokEkle') || can('stokDuzenle')));
   c('urunTab', !(can('urunEkle') || can('urunDuzenle')));
   b.classList.toggle('is-adm', !!(currentUser && (currentUser.role === 'admin' || isAdminSess())));
+  b.classList.toggle('np-takip', !can('takip') && !prgSee());
   roGrid();
+  prgSync();
   try { applyYieldVisibility(); } catch(e) {}
 }
 const hasSettingsPerm = () => ['stokEkle', 'stokDuzenle', 'stokGelis', 'urunEkle', 'urunDuzenle', 'diger'].some(k => can(k));
@@ -1984,7 +2016,7 @@ async function exportEncrypted() {
   const pw = await currentMasterPw();
   if (!pw) { toast('Ana şifre gerekli.'); return; }
   try {
-    const blob = await encryptBlob(snapshot(), pw);
+    const blob = await encryptBlob(await prgExportData(), pw);
     const out = {v:6, app:'urun-takip', createdAt:new Date().toISOString(), creator: currentUser?.username||'', salt:blob.salt, iv:blob.iv, data:blob.data};
     downloadText('urun-takip-yedek-'+today()+'.json', JSON.stringify(out, null, 1));
     logAction('yedek_indir', 'Şifreli yedek indirildi');
@@ -2009,7 +2041,7 @@ setInterval(bkCheck, 3600000);
 ['bkDl','bkExport'].forEach(id=>{ const el = $(id); if (el) el.onclick = exportEncrypted; });
 $('bkExportPlain').onclick = async () => {
   if (!(await askYes('Şifresiz yedek, tüm verileri (kullanıcı bilgileri dahil) herkesin okuyabileceği düz metin olarak içerir. Devam edilsin mi?'))) return;
-  const out = {v:7, app:'urun-takip', plain:true, createdAt:new Date().toISOString(), creator: currentUser?.username||'', data:snapshot()};
+  const out = {v:7, app:'urun-takip', plain:true, createdAt:new Date().toISOString(), creator: currentUser?.username||'', data:await prgExportData()};
   downloadText('urun-takip-yedek-sifresiz-'+today()+'.json', JSON.stringify(out, null, 1));
   logAction('yedek_indir', 'Şifresiz yedek indirildi'); logAct('Yedek', 'Şifresiz yedek dosyası indirildi'); toast('Şifresiz yedek indirildi.'); markBackup();
 };
@@ -2033,10 +2065,12 @@ $('imp').onchange = async e => {
     if (!(await askYes('Mevcut veriler yedekle değiştirilsin mi?'))) return;
     const curPw = await currentMasterPw();
     if (curPw) await takeSnapshot('İçe aktarma öncesi', true);
+    const pRows = data.programs, pFiles = data.programFiles; delete data.programs; delete data.programFiles;
     S = normalize(data);
     saveData(); loadSettingsUI(); renderAll(); initAlarmed(); applyYieldVisibility(); applyRoleUI();
     logAction('yedek_yükle', 'Şifreli yedekten geri yüklendi');
     toast('Yedek geri yüklendi.');
+    await prgImportData(pRows, pFiles);
     logAct('Yedek', 'Yedek dosyasından içe aktarıldı ('+f.name+')');
   } catch(e) { alert('Dosya okunamadı: '+e.message); }
 };
@@ -2703,6 +2737,7 @@ function askRename(msg, allowAll) {
 function renameMachine(old, name, all) {
   const ok = normC(old), same = ok === normC(name);
   S.machines = S.machines.map(x => x === old ? name : x);
+  prgRenameMachine(old, name);
   if (all) S.entries.forEach(e => { if (e.machine && normC(e.machine) === ok) e.machine = name; });
   /* makineye özel süreler: geçmiş değişmiyorsa eski ad da kalır ki eski kayıtların verimi bozulmasın */
   S.products.forEach(p => {
@@ -3072,7 +3107,7 @@ $('uAdd').onclick = async () => {
 const ACTION_LABELS = {
   'stok_ekle': 'Stok ekle', 'stok_düzenle': 'Stok düzenle', 'stok_sil': 'Stok sil', 'stok_geliş': 'Stok geliş',
   'ürün_ekle': 'Ürün ekle', 'ürün_sil': 'Ürün sil',
-  'makine_ekle': 'Makine ekle', 'makine_düzenle': 'Makine düzenle', 'makine_sil': 'Makine sil',
+  'makine_ekle': 'Makine ekle', 'makine_düzenle': 'Makine düzenle', 'program_ekle': 'Program yükleme', 'program_düzenle': 'Program düzenleme', 'program_sil': 'Program silme', 'makine_sil': 'Makine sil',
   'malzeme_ekle': 'Malzeme ekle', 'malzeme_düzenle': 'Malzeme düzenle', 'malzeme_sil': 'Malzeme sil',
   'kullanıcı_ekle': 'Kullanıcı ekle', 'kullanıcı_sil': 'Kullanıcı sil', 'rol_değiştir': 'Rol değiştir',
   'vardiya_ekle': 'Vardiya ekle', 'vardiya_düzenle': 'Vardiya düzenle', 'vardiya_sil': 'Vardiya sil',
@@ -4117,6 +4152,270 @@ function renderUrunTakip() {
 ['utPeriod', 'utMonth', 'utFrom', 'utTo', 'utSearch'].forEach(id => { $(id).oninput = $(id).onchange = renderUrunTakip; });
 $('utBody').onclick = ev => { const tr = ev.target.closest('tr[data-ut]'); if (!tr) return; const k = tr.dataset.ut; if (utOpen.has(k)) utOpen.delete(k); else utOpen.add(k); renderUrunTakip(); };
 
+/* ====== Makine Programları ======
+   Bilerek diğer verilerden AYRI: genel eşitlemeye, yerel kayda ve günlük bulut yedeğine girmez; yalnız bulutla çalışır.
+   Bulut: prg/liste/<kimlik> (satır, şifreli), prg/icerik/<kimlik> (program metni, şifreli; hiç değişmez, her kayıt yeni kimlik).
+   Liste yalnız sekmeye girilince çekilir; program metni yalnız açılınca indirilip bu tarayıcıda (IndexedDB 'prg:<kimlik>') saklanır. */
+var prgMode = false, prgNew = new Set(), prgTarget = null;
+var PRG = {rows: [], state: 'idle', msg: '', seen: false, req: 0, chain: Promise.resolve()};
+const PRG_MAX = 3;
+const PRG_OFF = 'İnternet bağlantısı yok. Makine Programları yalnız bağlantı varken kullanılabilir.';
+const prgUsable = () => CLOUD_MODE && navigator.onLine !== false;
+function prgSetState(state, msg) { PRG.state = state; PRG.msg = msg || ''; renderPrograms(); }
+async function prgNet(fn) {   // bulut isteği: bağlantı koparsa sekme kapanır
+  if (!prgUsable()) { prgSetState('off', CLOUD_MODE ? PRG_OFF : 'Makine Programları yalnız bulut bağlantısı olan sürümde çalışır.'); throw new Error(PRG.msg); }
+  try { return await fn(); }
+  catch(e) {
+    if (e.keyErr) throw e;
+    if (e.status) throw new Error('Bulut hatası (HTTP ' + e.status + ').');
+    prgSetState('off', PRG_OFF); throw new Error(PRG_OFF);
+  }
+}
+const prgFix = (r, id) => {
+  const vers = a => (Array.isArray(a) ? a : []).filter(v => v && v.id).map(v => ({n: +v.n || 1, id: String(v.id), name: String(v.name || ''), at: +v.at || 0, size: +v.size || 0})).sort((x, y) => x.n - y.n);
+  return {id, name: String(r.name || ''), no: String(r.no || ''), code: String(r.code || ''), mc: String(r.mc || ''), desc: String(r.desc || ''), at: +r.at || 0, main: vers(r.main), back: vers(r.back)};
+};
+async function prgFetchRow(id) { const v = await fbGet('prg/liste/' + id); return v == null ? null : prgFix(await cDec(v), id); }
+async function prgFetchList() {
+  const o = (await fbGet('prg/liste')) || {}, rows = [];
+  for (const id of Object.keys(o)) if (o[id] != null) rows.push(prgFix(await cDec(o[id]), id));
+  return rows.sort((a, b) => b.at - a.at);
+}
+const prgRefsOf = rows => rows.flatMap(r => [...r.main, ...r.back].map(v => v.id));
+function prgLoad() {
+  const req = ++PRG.req;
+  prgSetState('loading');
+  return prgNet(prgFetchList).then(rows => {
+    if (req !== PRG.req) return;
+    PRG.rows = rows; prgSetState('ok'); prgPrune(rows);
+  }).catch(e => { if (req === PRG.req && PRG.state !== 'off') prgSetState('off', e.message); });
+}
+/* satır yazımı: önce buluttaki güncel hali okunur (başka bilgisayarın eklediği sürüm ezilmesin), sırayla */
+function prgWrite(id, change, create) {
+  const job = PRG.chain.then(() => prgNet(async () => {
+    const r = create || await prgFetchRow(id);
+    if (!r) { PRG.rows = PRG.rows.filter(x => x.id !== id); renderPrograms(); throw new Error('Satır başka bilgisayarda silinmiş.'); }
+    const out = change(r);
+    await fbReq('PUT', 'prg/liste/' + id, out === null ? null : await cEnc(JSON.stringify(r)));
+    const i = PRG.rows.findIndex(x => x.id === id);
+    if (out === null) { if (i >= 0) PRG.rows.splice(i, 1); } else if (i >= 0) PRG.rows[i] = r; else PRG.rows.unshift(r);
+    return r;
+  }));
+  PRG.chain = job.catch(() => {});
+  return job;
+}
+async function prgRefresh(id) {   // görüntüleme/düzenleme/yükleme öncesi satırın güncel hali alınır
+  const r = await prgNet(() => prgFetchRow(id)), i = PRG.rows.findIndex(x => x.id === id);
+  if (!r) { if (i >= 0) PRG.rows.splice(i, 1); renderPrograms(); throw new Error('Satır başka bilgisayarda silinmiş.'); }
+  if (i >= 0) PRG.rows[i] = r; renderPrograms(); return r;
+}
+const prgLocal = id => idbDo('meta', 'readonly', s => s.get('prg:' + id)).catch(() => undefined);
+const prgKeep = (id, text) => idbDo('meta', 'readwrite', s => s.put({text}, 'prg:' + id)).catch(() => {});
+const prgForget = id => idbDo('meta', 'readwrite', s => s.delete('prg:' + id)).catch(() => {});
+async function prgPrune(rows) {   // artık listede olmayan programların tarayıcıdaki kopyasını temizle
+  try {
+    const keys = await idbDo('meta', 'readonly', s => s.getAllKeys()), live = new Set(prgRefsOf(rows).map(x => 'prg:' + x));
+    for (const k of keys || []) if (String(k).startsWith('prg:') && !live.has(k)) await prgForget(String(k).slice(4));
+  } catch(e) {}
+}
+async function prgPut(id, text) { await prgNet(async () => fbReq('PUT', 'prg/icerik/' + id, await cEnc(JSON.stringify(text)))); await prgKeep(id, text); }
+async function prgDrop(vers) { for (const v of vers) { try { await fbReq('PUT', 'prg/icerik/' + v.id, null); } catch(e) {} await prgForget(v.id); } }
+async function prgGet(id) {
+  const r = await prgLocal(id); if (r) return r.text;
+  const t = await prgNet(async () => { const v = await fbGet('prg/icerik/' + id); return v == null ? null : cDec(v); });
+  if (typeof t !== 'string') throw new Error('Program içeriği bulunamadı.');
+  await prgKeep(id, t); return t;
+}
+function prgRenameMachine(old, name) {
+  if (!CLOUD_MODE) return;
+  const k = normC(old);
+  prgNet(prgFetchList).then(async rows => { for (const r of rows) if (r.mc && normC(r.mc) === k) await prgWrite(r.id, x => { x.mc = name; }); })
+    .catch(() => toast('Makine adı, makine programları listesinde güncellenemedi (bağlantı yok).'));
+}
+/* elle alınan yedek dosyasına programlar da girer (yalnız o an indirilir) */
+async function prgExportData() {
+  const data = snapshot(); if (!CLOUD_MODE) return data;
+  try {
+    const rows = await prgNet(prgFetchList), files = {}; let miss = 0;
+    for (const id of prgRefsOf(rows)) { try { files[id] = await prgGet(id); } catch(e) { miss++; } }
+    if (miss) toast(miss + ' program içeriği alınamadı, yedeğe girmedi.');
+    return rows.length ? Object.assign({}, data, {programs: rows, programFiles: files}) : data;
+  } catch(e) { toast('Makine programları yedeğe girmedi: ' + e.message); return data; }
+}
+async function prgImportData(rows, files) {
+  if (!Array.isArray(rows) || !rows.length) return;
+  try {
+    for (const [id, t] of Object.entries(files || {})) await prgPut(id, String(t));
+    for (const x of rows) if (x && x.id) { const r = prgFix(x, String(x.id)); await prgWrite(r.id, () => {}, r); }
+    toast('Makine programları da geri yüklendi.');
+  } catch(e) { await notify('Makine programları geri yüklenemedi: ' + e.message); }
+}
+window.addEventListener('offline', () => { if (PRG.seen) prgSetState('off', PRG_OFF); });
+window.addEventListener('online', () => { if (PRG.seen) prgLoad(); });
+
+/* ---- yetki ve yerleşim: yönetici Ayarlar'da, izinli kullanıcı Üretim Takip'te görür ---- */
+function prgSee() { return !!currentUser && (isAdm() || ['prgGor', 'prgEkle', 'prgDuzenle', 'prgSil'].some(k => can(k))); }
+function prgSync() {
+  const panel = $('prgPanel'), sec = $('tab-takip'); if (!panel || !S) return;
+  const inTakip = !!currentUser && !isAdm() && prgSee(), home = inTakip ? sec : $('subtab-programlar');
+  if (panel.parentNode !== home) home.appendChild(panel);
+  const mode = inTakip && (prgMode || !can('takip'));
+  $('prgBar').classList.toggle('hide', !(inTakip && can('takip')));
+  $('prgBar').querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.dataset.prgtab === 'prg') === mode));
+  sec.classList.toggle('prgMode', mode);
+  document.body.classList.toggle('prgMode', mode && !sec.classList.contains('hide'));
+  panel.classList.toggle('hide', inTakip && !mode);
+  const visible = panel.offsetParent !== null;
+  if (visible && !PRG.seen) { PRG.seen = true; prgLoad(); }
+  else if (visible) renderPrograms();
+  else PRG.seen = false;
+}
+$('prgBar').onclick = e => { const b = e.target.closest('[data-prgtab]'); if (!b) return; prgMode = b.dataset.prgtab === 'prg'; PRG.seen = false; prgSync(); if (!prgMode) applyColWidths(); };
+
+const prgRow = id => PRG.rows.find(x => x.id === id);
+const prgOpts = (list, v, first) => { const l = v && !list.includes(v) ? [...list, v] : list; return `<option value="">${first || '— seçin —'}</option>` + l.map(x => `<option value="${esc(x)}"${x === v ? ' selected' : ''}>${esc(x)}</option>`).join(''); };
+const prgLast = a => a[a.length - 1];
+function prgSlot(r, k) {
+  const a = r[k], b = (act, t, c) => `<button class="btn sm ${c === undefined ? 'sec' : c}" data-pa="${act}" data-k="${k}">${t}</button>`;
+  if (!a.length) return `<div class="pg">${can('prgEkle') ? b('up', '⬆ Yükle', '') : '<span class="hint" style="margin:0">Program yok</span>'}</div>`;
+  const v = prgLast(a);
+  return `<div class="pg">${b('view', '👁 Görüntüle')}${can('prgDuzenle') ? b('up', '⬆ Yükle') + b('edit', '✎ Düzenle') : ''}${can('prgSil') ? b('rm', 'Sil', 'del') : ''}<small>✔ ${esc(v.name)} · <b>v${v.n}</b> · ${stampShort(v.at)}${a.length > 1 ? ' · ' + a.length + ' sürüm' : ''}</small></div>`;
+}
+function renderPrograms() {
+  if (!S || !prgSee()) { if ($('prgBody')) $('prgBody').innerHTML = ''; return; }
+  const ready = PRG.state === 'ok';
+  $('prgMain').classList.toggle('hide', !ready); $('prgMsg').classList.toggle('hide', ready);
+  $('prgRetry').classList.toggle('hide', PRG.state !== 'off');
+  $('prgMsgT').textContent = PRG.state === 'off' ? PRG.msg : 'Güncel liste alınıyor…';
+  if (!ready) { $('prgBody').innerHTML = ''; return; }
+  const act = document.activeElement;
+  if (act && $('prgBody').contains(act) && act.matches('input,select')) return;   // yazarken satırlar yeniden çizilmesin
+  const codes = [...new Set(S.products.map(p => p.code))].sort((a, b) => a.localeCompare(b, 'tr', {numeric: true})), machines = S.machines || [];
+  const fc = $('prgFc').value, fm = $('prgFm').value, q = normC($('prgQ').value);
+  $('prgFc').innerHTML = prgOpts(codes, fc, 'Tüm ürün kodları'); $('prgFm').innerHTML = prgOpts(machines, fm, 'Tüm makineler');
+  $('prgAdd').classList.toggle('hide', !can('prgEkle'));
+  const list = PRG.rows.filter(r => (!q || normC(r.name + ' ' + r.no).includes(q)) && (!fc || r.code === fc) && (!fm || r.mc === fm));
+  $('prgBody').innerHTML = list.map(r => {
+    const d = can('prgDuzenle') || (prgNew.has(r.id) && can('prgEkle')) ? '' : ' disabled';
+    return `<tr data-pid="${esc(r.id)}">
+      <td><input data-pf="name" value="${esc(r.name)}" placeholder="Program adı" style="min-width:150px"${d}></td>
+      <td><input data-pf="no" value="${esc(r.no)}" placeholder="ör. 1001" style="width:90px"${d}></td>
+      <td><select data-pf="code"${d}>${prgOpts(codes, r.code)}</select></td>
+      <td><select data-pf="mc"${d}>${prgOpts(machines, r.mc)}</select></td>
+      <td><input data-pf="desc" value="${esc(r.desc)}" title="${esc(r.desc)}" placeholder="Açıklama" style="min-width:170px"${d}></td>
+      <td class="pmain">${prgSlot(r, 'main')}</td><td class="pback">${prgSlot(r, 'back')}</td>
+      <td>${can('prgSil') ? '<button class="btn sm del" data-pa="row" title="Satırı sil">✕</button>' : ''}</td></tr>`;
+  }).join('') || '<tr><td colspan="8" class="empty">Kayıt yok.</td></tr>';
+}
+['prgQ', 'prgFc', 'prgFm'].forEach(id => { $(id).oninput = $(id).onchange = renderPrograms; });
+const prgName = r => r.name || r.no || '(adsız)';
+$('prgRetry').onclick = () => prgLoad();
+$('prgAdd').onclick = async () => {
+  if (denied('prgEkle')) return;
+  const r = {id: uid(), name: '', no: '', code: '', mc: '', desc: '', at: Date.now(), main: [], back: []};
+  prgNew.add(r.id); $('prgQ').value = ''; $('prgFc').value = ''; $('prgFm').value = '';
+  try { await prgWrite(r.id, () => {}, r); } catch(e) { await notify(e.message); return; }
+  renderPrograms(); const i = $('prgBody').querySelector('input'); if (i) i.focus();
+};
+$('prgBody').addEventListener('change', async e => {
+  const f = e.target.dataset.pf; if (!f) return;
+  const r = prgRow(e.target.closest('tr').dataset.pid); if (!r) return;
+  if (!(can('prgDuzenle') || (prgNew.has(r.id) && can('prgEkle')))) { renderPrograms(); return; }
+  const val = e.target.value.trim(); r[f] = val;
+  try { await prgWrite(r.id, x => { x[f] = val; }); } catch(err) { await notify('Kaydedilemedi: ' + err.message); }
+});
+const prgClose = () => $('prgModal').classList.add('hide');
+const prgOpen = html => { $('prgBox').innerHTML = html; $('prgModal').classList.remove('hide'); };
+const prgNorm = t => t.replace(/\r\n?/g, '\n');
+$('prgBody').addEventListener('click', async e => {
+  const b = e.target.closest('[data-pa]'); if (!b) return;
+  const r = prgRow(b.closest('tr').dataset.pid); if (!r) return;
+  const k = b.dataset.k, act = b.dataset.pa, L = k === 'back' ? 'Back' : 'Main';
+  try {
+    if (act === 'row') {
+      if (denied('prgSil') || !(await askYes('"' + prgName(r) + '" satırı ve programları (tüm sürümler) silinsin mi?'))) return;
+      let gone = [];
+      const x = await prgWrite(r.id, y => { gone = [...y.main, ...y.back]; return null; });
+      await prgDrop(gone); logAction('program_sil', prgName(x) + ' (satır)'); renderPrograms();
+    } else if (act === 'rm') {
+      const n = r[k].length;
+      if (denied('prgSil') || !(await askYes(prgName(r) + ' · ' + L + ' programı' + (n > 1 ? ' tüm sürümleriyle (' + n + ')' : '') + ' silinsin mi?'))) return;
+      let gone = [];
+      const x = await prgWrite(r.id, y => { gone = y[k]; y[k] = []; });
+      await prgDrop(gone); logAction('program_sil', prgName(x) + ' · ' + L); renderPrograms();
+    } else if (act === 'up') {
+      if (denied(r[k].length ? 'prgDuzenle' : 'prgEkle')) return;
+      prgTarget = {id: r.id, k}; $('prgFile').value = ''; $('prgFile').click();
+    } else if (act === 'view') { await prgRefresh(r.id); await prgView(r.id, k); }
+    else if (act === 'edit') await prgEdit(r.id, k);
+  } catch(err) { await notify(err.message || String(err)); }
+});
+async function prgView(id, k, n) {
+  const r = prgRow(id); if (!r || !r[k].length) { prgClose(); return; }
+  const v = r[k].find(x => x.n === n) || prgLast(r[k]), text = await prgGet(v.id), L = k === 'back' ? 'Back' : 'Main';
+  prgOpen(`<h3>${esc(prgName(r))} · ${L} programı</h3><div style="margin:0 0 8px"><select id="prgVs" style="width:auto">${[...r[k]].reverse().map(x => `<option value="${x.n}"${x.n === v.n ? ' selected' : ''}>v${x.n} · ${stampShort(x.at)}${x === prgLast(r[k]) ? ' (güncel)' : ''}</option>`).join('')}</select></div><pre>${esc(text)}</pre><div class="row" style="margin-top:10px"><button class="btn" id="prgDl">⬇ İndir</button>${can('prgSil') && r[k].length > 1 ? '<button class="btn del" id="prgDv">Bu sürümü sil</button>' : ''}<button class="btn sec" id="prgX">Kapat</button></div>`);
+  $('prgVs').onchange = () => prgView(id, k, +$('prgVs').value).catch(err => notify(err.message));
+  $('prgDl').onclick = () => downloadText(v.name || ('O' + r.no), text, 'text/plain');
+  $('prgX').onclick = prgClose;
+  if ($('prgDv')) $('prgDv').onclick = async () => {
+    if (!(await askYes('v' + v.n + ' sürümü silinsin mi?'))) return;
+    try { await prgRemoveVer(id, k, v.id); await prgView(id, k); } catch(err) { await notify(err.message); }
+  };
+}
+async function prgRemoveVer(id, k, blob) {
+  let v = null;
+  const r = await prgWrite(id, y => { v = y[k].find(x => x.id === blob) || null; y[k] = y[k].filter(x => x.id !== blob); });
+  if (!v) return;
+  await prgDrop([v]);
+  logAction('program_sil', prgName(r) + ' · ' + (k === 'back' ? 'Back' : 'Main') + ' v' + v.n); renderPrograms();
+}
+async function prgEdit(id, k) {
+  if (denied('prgDuzenle')) return;
+  const r = await prgRefresh(id); if (!r[k].length) return;
+  const v = prgLast(r[k]), old = await prgGet(v.id), crlf = old.includes('\r\n');
+  prgOpen(`<h3>${esc(prgName(r))} · ${k === 'back' ? 'Back' : 'Main'} – düzenle (v${v.n})</h3><textarea id="prgTa" spellcheck="false"></textarea><div class="hint">Kaydedince eskisinin üzerine yazılmaz, yeni sürüm oluşur. En fazla ${PRG_MAX} sürüm tutulur.</div><div class="row" style="margin-top:10px"><button class="btn" id="prgSv">Yeni sürüm olarak kaydet</button><button class="btn sec" id="prgX">Vazgeç</button></div>`);
+  $('prgTa').value = prgNorm(old); $('prgX').onclick = prgClose;
+  $('prgSv').onclick = async () => {
+    const t = prgNorm($('prgTa').value);
+    if (t === prgNorm(old)) { prgClose(); return; }
+    $('prgSv').disabled = true;
+    try { await prgAddVer(id, k, v.name, crlf ? t.replace(/\n/g, '\r\n') : t, prgClose); }
+    catch(err) { if ($('prgSv')) $('prgSv').disabled = false; await notify('Kaydedilemedi (yazdığınız metin ekranda duruyor): ' + err.message); }
+  };
+}
+/* yeni sürüm: en fazla 3; silme yetkisi olana bir öncekinin silinip silinmeyeceği sorulur */
+async function prgAddVer(id, k, name, text, saved) {
+  const blob = uid(); await prgPut(blob, text);
+  let prev = null, v = null, dropped = [], r;
+  try {
+    r = await prgWrite(id, y => {
+      prev = y[k].length ? prgLast(y[k]) : null; v = {n: prev ? prev.n + 1 : 1, id: blob, name, at: Date.now(), size: text.length};
+      y[k].push(v); dropped = y[k].length > PRG_MAX ? y[k].splice(0, y[k].length - PRG_MAX) : [];
+    });
+  } catch(e) { await prgDrop([{id: blob}]); throw e; }
+  if (saved) saved();
+  await prgDrop(dropped);
+  const L = k === 'back' ? 'Back' : 'Main';
+  logAction(prev ? 'program_düzenle' : 'program_ekle', prgName(r) + ' · ' + L + ' v' + v.n + ' (' + name + ')');
+  renderPrograms();
+  if (!prev) { toast(L + ' programı yüklendi.'); return; }
+  const info = 'Yeni sürüm v' + v.n + ' kaydedildi.' + (dropped.length ? ' En eski sürüm (v' + dropped.map(x => x.n).join(', v') + ') otomatik silindi.' : '');
+  if (!can('prgSil')) { toast(info); return; }
+  if (await askYes(info + '\n\nEski sürüm (v' + prev.n + ') silinsin mi?')) await prgRemoveVer(id, k, prev.id);
+}
+$('prgFile').onchange = async () => {
+  const f = $('prgFile').files[0], t = prgTarget; prgTarget = null; if (!f || !t) return;
+  try {
+    if (f.size > 1024 * 1024) throw new Error('Dosya 1 MB’tan büyük.');
+    const buf = await f.arrayBuffer(); let text;
+    try { text = new TextDecoder('utf-8', {fatal: true}).decode(buf); } catch(e) { text = new TextDecoder('windows-1254').decode(buf); }
+    if (text.includes('\0')) throw new Error('Bu bir metin dosyası değil.');
+    const r = await prgRefresh(t.id);
+    if (r[t.k].length) { let cur = null; try { cur = await prgGet(prgLast(r[t.k]).id); } catch(e) {} if (cur === text) { toast('Dosya güncel sürümle aynı, yeni sürüm açılmadı.'); return; } }
+    await prgAddVer(t.id, t.k, f.name, text);
+  } catch(err) { await notify('Yüklenemedi: ' + err.message); }
+};
+
 function renderVerimTrend(groupBy) {
   const now = new Date();
   const months = [];
@@ -4285,13 +4584,14 @@ function showTab(name) {
   updateAdminUI();
   if (name === 'hareket' && !(SERVER && isAdminSess())) name = 'takip';
   if (name === 'verim' && (!currentUser || currentUser.role !== 'admin')) name = 'takip';
-  if (name === 'takip' && !can('takip')) name = 'ayarlar';
+  if (name === 'takip' && !can('takip') && !(prgSee() && !isAdm())) name = 'ayarlar';
   document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on', x.dataset.tab===name));
   ['takip','verim','ayarlar','hareket'].forEach(n=>$('tab-'+n).classList.toggle('hide', n!==name));
   if (name==='ayarlar') checkSettingsAccess();
   if (name==='verim') { initVerimControls(true); renderVerim(); }
   if (name==='takip') applyColWidths();
   if (name==='hareket') openLogTab();
+  prgSync();
 }
 document.querySelectorAll('.tab').forEach(t=>t.onclick = () => showTab(t.dataset.tab));
 
@@ -4303,8 +4603,8 @@ function checkSettingsAccess() {
   $('settingsContent').classList.toggle('hide', !hasAccess);
   if (!hasAccess) $('lockPass').value = '';
   else {
-    const on = document.querySelector('.subtab.on'), vis = el => el && el.offsetParent !== null;
-    if (!vis(on)) { const f = [...document.querySelectorAll('.subtab')].find(vis); if (f) showSubtab(f.dataset.subtab); }
+    const on = document.querySelector('.subtab[data-subtab].on'), vis = el => el && el.offsetParent !== null;
+    if (!vis(on)) { const f = [...document.querySelectorAll('.subtab[data-subtab]')].find(vis); if (f) showSubtab(f.dataset.subtab); }
     if (full) renderBackupPage();
   }
 }
@@ -4331,8 +4631,8 @@ $('lockBtn').onclick = async () => {
 $('lockPass').onkeydown = e => { if (e.key==='Enter') $('lockBtn').click(); };
 
 function showSubtab(name) {
-  document.querySelectorAll('.subtab').forEach(x=>x.classList.toggle('on', x.dataset.subtab===name));
-  ['stok','urun','utakip','malzeme','vardiya-duzeni','vardiya','kullanici','audit','genel','yedek','makine'].forEach(n=>{
+  document.querySelectorAll('.subtab[data-subtab]').forEach(x=>x.classList.toggle('on', x.dataset.subtab===name));
+  ['stok','urun','utakip','programlar','malzeme','vardiya-duzeni','vardiya','kullanici','audit','genel','yedek','makine'].forEach(n=>{
     const el = $('subtab-'+n); if (el) el.classList.toggle('hide', n!==name);
   });
   if (name==='yedek') renderBackupPage();
@@ -4343,8 +4643,10 @@ function showSubtab(name) {
   if (name==='genel') { loadSettingsUI(); loadServerInfo(); }
   if (name==='makine') renderMachines();
   if (name==='utakip') renderUrunTakip();
+  if (name==='programlar') PRG.seen = false;   // sekmeye her girişte güncel liste çekilir
+  prgSync();
 }
-document.querySelectorAll('.subtab').forEach(t=>t.onclick = () => showSubtab(t.dataset.subtab));
+document.querySelectorAll('.subtab[data-subtab]').forEach(t=>t.onclick = () => showSubtab(t.dataset.subtab));
 
 function renderAll() { _agg = null; return withAgg(renderAll0); }
 function renderAll0() {
@@ -4372,11 +4674,13 @@ function renderAll0() {
     renderUsers();
     if (!$('subtab-audit').classList.contains('hide')) renderAudit();
     if (!$('subtab-utakip').classList.contains('hide')) renderUrunTakip();
+    prgSync();
   }
 }
 
 function showScreen(id) {
   ['lockScreen','fileScreen','setupScreen','loginScreen','app'].forEach(x=>$(x).classList.toggle('hide', x!==id));
+  if (id !== 'app') { prgMode = false; PRG.seen = false; PRG.rows = []; prgNew.clear(); }
 }
 
 $('setupDl').onclick = () => { SETUP_DL = true; $('setupBtn').click(); };
@@ -5990,7 +6294,7 @@ function onUsersChanged() {
   if (!me) { clearSession(); notify('Kullanıcı hesabınız silindi. Çıkış yapılıyor.').then(() => location.reload()); return; }
   currentUser = me;
   $('curUser').textContent = me.username + (me.role === 'admin' ? ' ⚡' : '');
-  applyPerms(); if (!can('takip') && !$('tab-takip').classList.contains('hide')) showTab('ayarlar');
+  applyPerms(); if (!can('takip') && !(prgSee() && !isAdm()) && !$('tab-takip').classList.contains('hide')) showTab('ayarlar');
   if (getSession() && getSession().isAdmin) renderUsers();
 }
 function refreshDerived() {
