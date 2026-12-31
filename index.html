@@ -855,7 +855,7 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
           <div><label>Genel yoğunluk (g/cm³)</label><input id="sDens" inputmode="decimal"></div>
         </div>
         <div class="grid" style="margin-top:8px"><div><label>Yönetici otomatik oturum kapatma süresi (dk)</label><input id="sIdle" inputmode="numeric" placeholder="10"></div></div>
-        <div class="hint">Yönetici hesabında bu süre boyunca işlem yapılmazsa şifre istenir; 30 saniye içinde girilmezse oturum kapanır. 0 = kapalı.</div>
+        <div class="hint">Yönetici hesabında ve ana şifreyle Ayarlar açılan oturumlarda bu süre boyunca işlem yapılmazsa şifre istenir; 30 saniye içinde girilmezse oturum kapanır. 0 = kapalı.</div>
         <label class="chk"><input type="checkbox" id="sHideYield"> Verim kolonunu normal kullanıcılardan gizle</label>
         <div class="hint">
           Yöneticiler Verim sütununu her zaman görür. İşaretliyse, kendisine ayrıca verim yetkisi verilmemiş normal kullanıcılar göremez; işaretli değilse görürler. Tek tek kullanıcı için Ayarlar › Kullanıcılar › Yetkiler'den değiştirebilirsiniz.
@@ -4692,6 +4692,7 @@ $('lockBtn').onclick = async () => {
   sess.isAdmin = true;
   sess.masterPassword = pw;
   setSession(sess);
+  idleClear();   // yükseltilen oturumda süre şimdi başlar
   masterPassword = pw;
   $('lockPass').value = '';
   checkSettingsAccess();
@@ -4857,12 +4858,13 @@ async function doLogout(why) {
   setTimeout(()=>location.reload(), 100);
 }
 
-/* ====== Yönetici hesabı: işlem yapılmayınca şifre iste, 30 sn içinde girilmezse çıkış ======
+/* ====== Yönetici yetkili oturum: işlem yapılmayınca şifre iste, 30 sn içinde girilmezse çıkış ======
    Son işlem zamanı sessionStorage'da tutulur: sayfayı yenilemek süreyi sıfırlamaz. */
 const IDLE_KEY = 'urunTakip_idle', IDLE_ASK = 30000;
 let idleLast = 0, idleSaved = 0, idleEnd = 0, idleBusy = false;
 function idleMin() { const n = S && S.settings ? S.settings.idleMin : undefined; return typeof n === 'number' && n >= 0 ? n : 10; }
-const idleOn = () => !!(currentUser && currentUser.role === 'admin' && S && !$('app').classList.contains('hide') && idleMin() > 0);
+// isAdm: yönetici hesabı ya da ana şifreyle yükseltilmiş oturum
+const idleOn = () => !!(currentUser && isAdm() && S && !$('app').classList.contains('hide') && idleMin() > 0);
 function idleClear() { idleLast = 0; idleSaved = 0; idleEnd = 0; try { sessionStorage.removeItem(IDLE_KEY); } catch(e) {} }
 function idleMark() {
   idleLast = Date.now();
