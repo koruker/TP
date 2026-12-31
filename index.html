@@ -6686,7 +6686,9 @@ uiApply(false); uiFill();
     const sess = getSession();
     if (sess) {
       const u = USERS.users.find(x => x.id === sess.userId);
-      if (u && (sess.epoch || 0) === (USERS.epoch || 0)) {
+      // yönetici yetkisi yalnız doğru ana şifreyle geri yüklenir: tarayıcıdaki oturum kaydını elle değiştirmek yetmez
+      const adminOk = !u || (u.role !== 'admin' && !sess.isAdmin) || (!!sess.masterPassword && await verifyPass(String(sess.masterPassword), USERS.masterVerif).catch(() => false));
+      if (u && adminOk && (sess.epoch || 0) === (USERS.epoch || 0)) {
         currentUser = u;
         masterPassword = sess.masterPassword || null;
         S = loadData();
