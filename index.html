@@ -111,9 +111,6 @@ body:not(.is-adm) .adm{display:none!important}
 .np-diger .subtab[data-subtab=makine],.np-diger .subtab[data-subtab=malzeme],.np-diger .subtab[data-subtab=vardiya-duzeni],.np-diger .subtab[data-subtab=vardiya],.np-diger #subtab-makine,.np-diger #subtab-malzeme,.np-diger #subtab-vardiya-duzeni,.np-diger #subtab-vardiya{display:none!important}
 .np-takip .tab[data-tab=takip]{display:none}
 .np-takipYaz #selBar,.np-takipYaz #tab-takip table.xl .xbtn,.np-takipYaz #tab-takip table.xl .calbtn{display:none}
-#prgBar{display:flex;gap:6px;margin-bottom:10px}
-#tab-takip.prgMode>:not(#prgBar):not(#prgPanel){display:none!important}
-body.prgMode #toLast{display:none!important}
 #prgPanel .bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}#prgPanel .bar>*{width:auto}#prgPanel .bar input{width:230px}
 #prgPanel table{min-width:1300px}#prgPanel .pg{display:flex;gap:4px;align-items:center;flex-wrap:wrap;max-width:300px}#prgPanel .pg small{width:100%;color:var(--mut);font-size:11px}
 #prgMsg{text-align:center;padding:30px 10px;color:var(--mut)}#prgPanel .pmc{display:block;font-size:11px;color:var(--mut);margin-top:3px}#prgPanel .pmain{background:#f5f9ff}#prgPanel .pback{background:#fbf7ff}
@@ -411,11 +408,12 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
     <span id="netStat" class="ok hide" title="Sunucu bağlantısı">● Canlı</span>
     <span id="fileChip" class="hide"></span>
     <span id="curUser"></span>
-    <button id="logoutBtn" title="Çıkış">⏻</button>
+    <button id="logoutBtn" title="Çıkış"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" style="display:block"><path d="M12 3v9M6.3 7a8 8 0 1 0 11.4 0"/></svg></button>
   </div>
 </div>
 <div class="tabs">
   <button class="tab on" data-tab="takip">📋 Üretim Takip</button>
+  <button class="tab hide" data-tab="programlar" id="tabPrg">🧾 Makine Programları</button>
   <button class="tab admin-only hide" data-tab="verim">📈 Verim Analizi</button>
   <button class="tab" data-tab="ayarlar">⚙️ Ayarlar</button>
   <button class="tab hide" id="tabHareket" data-tab="hareket">📜 Hareket Dökümü</button>
@@ -431,7 +429,6 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
 <main>
 
 <section id="tab-takip">
-  <div id="prgBar" class="hide"><button class="subtab on" data-prgtab="list">📋 Üretim Listesi</button><button class="subtab" data-prgtab="prg">🧾 Makine Programları</button></div>
   <div class="card" id="stockTop">
     <h2 style="margin:0 0 10px;font-size:14px;color:var(--mut);font-weight:600">📦 Stok Durumu</h2>
     <div id="stockCards" class="skgrid"></div>
@@ -506,6 +503,21 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
     <datalist id="shiftList"></datalist>
     <datalist id="teamDatalist"></datalist>
   </div>
+</section>
+
+<section id="tab-programlar" class="hide">
+      <div id="prgPanel" class="card">
+        <div id="prgMsg" class="hide"><p id="prgMsgT"></p><button class="btn" id="prgRetry">Tekrar dene</button></div>
+        <div id="prgMain" class="hide">
+        <div class="bar">
+          <input id="prgQ" placeholder="🔍 Program adı / numarası ara">
+          <select id="prgFc"></select><select id="prgFm"></select>
+          <button class="btn" id="prgAdd">＋ Program ekle</button>
+        </div>
+        <div class="tw"><table><thead><tr><th>Program adı</th><th>Program no</th><th>Ürün kodu</th><th>Makine</th><th>Açıklama</th><th class="pmain">Main programı</th><th class="pback">Back programı</th><th></th></tr></thead><tbody id="prgBody"></tbody></table></div>
+        </div>
+        <input type="file" id="prgFile" class="hide">
+      </div>
 </section>
 
 <section id="tab-verim" class="hide">
@@ -610,7 +622,6 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
         <button class="subtab on" data-subtab="stok">📦 Stok</button>
         <button class="subtab" data-subtab="urun">🔩 Ürün Kodları</button>
         <button class="subtab adm" data-subtab="utakip">📊 Ürün Takip</button>
-        <button class="subtab adm" data-subtab="programlar">🧾 Makine Programları</button>
         <button class="subtab" data-subtab="makine">⚙️ Makineler</button>
         <button class="subtab" data-subtab="malzeme">🧪 Malzeme Türleri</button>
         <button class="subtab" data-subtab="vardiya-duzeni">🕐 Vardiya Düzeni</button>
@@ -887,20 +898,6 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
       </div>
     </div>
 
-    <div id="subtab-programlar" class="hide adm">
-      <div id="prgPanel" class="card">
-        <div id="prgMsg" class="hide"><p id="prgMsgT"></p><button class="btn" id="prgRetry">Tekrar dene</button></div>
-        <div id="prgMain" class="hide">
-        <div class="bar">
-          <input id="prgQ" placeholder="🔍 Program adı / numarası ara">
-          <select id="prgFc"></select><select id="prgFm"></select>
-          <button class="btn" id="prgAdd">＋ Program ekle</button>
-        </div>
-        <div class="tw"><table><thead><tr><th>Program adı</th><th>Program no</th><th>Ürün kodu</th><th>Makine</th><th>Açıklama</th><th class="pmain">Main programı</th><th class="pback">Back programı</th><th></th></tr></thead><tbody id="prgBody"></tbody></table></div>
-        </div>
-        <input type="file" id="prgFile" class="hide">
-      </div>
-    </div>
 
     <div id="subtab-yedek" class="hide adm">
       <div class="card admin-only" id="cbCard">
@@ -1509,7 +1506,7 @@ function applyPerms() {
   c('stokForm', !(can('stokEkle') || can('stokDuzenle')));
   c('urunTab', !(can('urunEkle') || can('urunDuzenle')));
   b.classList.toggle('is-adm', !!(currentUser && (currentUser.role === 'admin' || isAdminSess())));
-  b.classList.toggle('np-takip', !can('takip') && !prgSee());
+  b.classList.toggle('np-takip', !can('takip'));
   roGrid();
   prgSync();
   try { applyYieldVisibility(); } catch(e) {}
@@ -4156,7 +4153,7 @@ $('utBody').onclick = ev => { const tr = ev.target.closest('tr[data-ut]'); if (!
    Bilerek diğer verilerden AYRI: genel eşitlemeye, yerel kayda ve günlük bulut yedeğine girmez; yalnız bulutla çalışır.
    Bulut: prg/liste/<kimlik> (satır, şifreli), prg/icerik/<kimlik> (program metni, şifreli; hiç değişmez, her kayıt yeni kimlik).
    Liste yalnız sekmeye girilince çekilir; program metni yalnız açılınca indirilip bu tarayıcıda (IndexedDB 'prg:<kimlik>') saklanır. */
-var prgMode = false, prgNew = new Set(), prgTarget = null;
+var prgNew = new Set(), prgTarget = null;
 var PRG = {rows: [], sel: {}, state: 'idle', msg: '', seen: false, req: 0, chain: Promise.resolve()};
 const PRG_MAX = 3;
 const PRG_OFF = 'İnternet bağlantısı yok. Makine Programları yalnız bağlantı varken kullanılabilir.';
@@ -4261,24 +4258,18 @@ async function prgImportData(rows, files) {
 window.addEventListener('offline', () => { if (PRG.seen) prgSetState('off', PRG_OFF); });
 window.addEventListener('online', () => { if (PRG.seen) prgLoad(); });
 
-/* ---- yetki ve yerleşim: yönetici Ayarlar'da, izinli kullanıcı Üretim Takip'te görür ---- */
+/* ---- yetki: yönetici ve izinli kullanıcı için Üretim Takip'in yanında ayrı sekme ---- */
 function prgSee() { return !!currentUser && (isAdm() || ['prgGor', 'prgEkle', 'prgDuzenle', 'prgSil'].some(k => can(k))); }
 function prgSync() {
-  const panel = $('prgPanel'), sec = $('tab-takip'); if (!panel || !S) return;
-  const inTakip = !!currentUser && !isAdm() && prgSee(), home = inTakip ? sec : $('subtab-programlar');
-  if (panel.parentNode !== home) home.appendChild(panel);
-  const mode = inTakip && (prgMode || !can('takip'));
-  $('prgBar').classList.toggle('hide', !(inTakip && can('takip')));
-  $('prgBar').querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.dataset.prgtab === 'prg') === mode));
-  sec.classList.toggle('prgMode', mode);
-  document.body.classList.toggle('prgMode', mode && !sec.classList.contains('hide'));
-  panel.classList.toggle('hide', inTakip && !mode);
+  const panel = $('prgPanel'), sec = $('tab-programlar'); if (!panel || !S) return;
+  const see = prgSee();
+  $('tabPrg').classList.toggle('hide', !see);
+  if (!see && !sec.classList.contains('hide')) { PRG.seen = false; showTab('takip'); return; }
   const visible = panel.offsetParent !== null;
   if (visible && !PRG.seen) { PRG.seen = true; prgLoad(); }
   else if (visible) renderPrograms();
   else PRG.seen = false;
 }
-$('prgBar').onclick = e => { const b = e.target.closest('[data-prgtab]'); if (!b) return; prgMode = b.dataset.prgtab === 'prg'; PRG.seen = false; prgSync(); if (!prgMode) applyColWidths(); };
 
 const prgRow = id => PRG.rows.find(x => x.id === id);
 const prgOpts = (list, v, first) => { const l = v && !list.includes(v) ? [...list, v] : list; return `<option value="">${first || '— seçin —'}</option>` + l.map(x => `<option value="${esc(x)}"${x === v ? ' selected' : ''}>${esc(x)}</option>`).join(''); };
@@ -4611,9 +4602,11 @@ function showTab(name) {
   updateAdminUI();
   if (name === 'hareket' && !(SERVER && isAdminSess())) name = 'takip';
   if (name === 'verim' && (!currentUser || currentUser.role !== 'admin')) name = 'takip';
-  if (name === 'takip' && !can('takip') && !(prgSee() && !isAdm())) name = 'ayarlar';
+  if (name === 'programlar' && !prgSee()) name = 'takip';
+  if (name === 'takip' && !can('takip')) name = prgSee() ? 'programlar' : 'ayarlar';
+  if (name === 'programlar') PRG.seen = false;   // sekmeye her girişte güncel liste çekilir
   document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on', x.dataset.tab===name));
-  ['takip','verim','ayarlar','hareket'].forEach(n=>$('tab-'+n).classList.toggle('hide', n!==name));
+  ['takip','programlar','verim','ayarlar','hareket'].forEach(n=>$('tab-'+n).classList.toggle('hide', n!==name));
   if (name==='ayarlar') checkSettingsAccess();
   if (name==='verim') { initVerimControls(true); renderVerim(); }
   if (name==='takip') applyColWidths();
@@ -4670,8 +4663,6 @@ function showSubtab(name) {
   if (name==='genel') { loadSettingsUI(); loadServerInfo(); }
   if (name==='makine') renderMachines();
   if (name==='utakip') renderUrunTakip();
-  if (name==='programlar') PRG.seen = false;   // sekmeye her girişte güncel liste çekilir
-  prgSync();
 }
 document.querySelectorAll('.subtab[data-subtab]').forEach(t=>t.onclick = () => showSubtab(t.dataset.subtab));
 
@@ -4707,7 +4698,7 @@ function renderAll0() {
 
 function showScreen(id) {
   ['lockScreen','fileScreen','setupScreen','loginScreen','app'].forEach(x=>$(x).classList.toggle('hide', x!==id));
-  if (id !== 'app') { prgMode = false; PRG.seen = false; PRG.rows = []; prgNew.clear(); }
+  if (id !== 'app') { PRG.seen = false; PRG.rows = []; prgNew.clear(); }
 }
 
 $('setupDl').onclick = () => { SETUP_DL = true; $('setupBtn').click(); };
@@ -6321,7 +6312,7 @@ function onUsersChanged() {
   if (!me) { clearSession(); notify('Kullanıcı hesabınız silindi. Çıkış yapılıyor.').then(() => location.reload()); return; }
   currentUser = me;
   $('curUser').textContent = me.username + (me.role === 'admin' ? ' ⚡' : '');
-  applyPerms(); if (!can('takip') && !(prgSee() && !isAdm()) && !$('tab-takip').classList.contains('hide')) showTab('ayarlar');
+  applyPerms(); if (!can('takip') && !$('tab-takip').classList.contains('hide')) showTab('takip');
   if (getSession() && getSession().isAdmin) renderUsers();
 }
 function refreshDerived() {
