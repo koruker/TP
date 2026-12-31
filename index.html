@@ -113,7 +113,7 @@ body:not(.is-adm) .adm{display:none!important}
 .np-takipYaz #selBar,.np-takipYaz #tab-takip table.xl .xbtn,.np-takipYaz #tab-takip table.xl .calbtn{display:none}
 #prgPanel .bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}#prgPanel .bar>*{width:auto}#prgPanel .bar input{width:230px}
 #prgPanel table{min-width:1300px}#prgPanel .pg{display:flex;gap:4px;align-items:center;flex-wrap:wrap;max-width:300px}#prgPanel .pg small{width:100%;color:var(--mut);font-size:11px}
-#prgMsg{text-align:center;padding:30px 10px;color:var(--mut)}#prgPanel .pmc{display:block;font-size:11px;color:var(--mut);margin-top:3px}#prgPanel .pmain{background:#f5f9ff}#prgPanel .pback{background:#fbf7ff}
+#prgMsg{text-align:center;padding:30px 10px;color:var(--mut)}.teamHead .teamEff{margin:0 8px 0 0;white-space:nowrap;font-size:13px}#prgPanel .pmc{display:block;font-size:11px;color:var(--mut);margin-top:3px}#prgPanel .pmain{background:#f5f9ff}#prgPanel .pback{background:#fbf7ff}
 #prgModal .modalCard{max-width:680px;max-height:92vh;overflow:auto}#prgModal pre,#prgModal textarea{font-family:ui-monospace,Consolas,monospace;font-size:13px;line-height:1.45;width:100%}
 #prgModal pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:12px;max-height:52vh;overflow:auto;margin:0}#prgModal textarea{height:52vh;resize:vertical;border:1px solid var(--line);border-radius:7px;padding:10px;box-sizing:border-box}
 .permGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:4px 14px;margin:6px 0}
@@ -1321,8 +1321,10 @@ async function procScope(p, label) {
 const durMin = e => (e && Array.isArray(e.dur)) ? e.dur.reduce((a, x) => a + (+x.m > 0 ? +x.m : 0), 0) : 0;
 const availSeconds = e => Math.max(0, shiftSeconds(e.shift) - durMin(e) * 60);   // vardiya süresi − duruşlar
 const durBtnHtml = e => '<i class="pz"></i>' + (durMin(e) > 0 ? '<b>' + Math.round(durMin(e)) + ' dk</b>' : '');
+/* "Verim hesapla" kutusu kapalı vardiyanın satırları verime girmez (Ayarlar › Vardiyalar ve Operatörler) */
+const effOff = e => !!(e && e.team && (S.shiftTeams || []).some(t => t.noEff && t.name === e.team));
 function entryYield(e) {
-  if (!e) return null;
+  if (!e || effOff(e)) return null;
   if (!e.code || !e.qty) return null;
   const p = prodByCode(e.code);
   const ps = procFor(p, e);
@@ -1335,6 +1337,7 @@ function entryYield(e) {
 function yieldTitle(e) {
   const y = entryYield(e);
   if (y === null) {
+    if (effOff(e)) return 'Bu vardiya için verim hesaplanmıyor';
     const p = prodByCode(e.code);
     if (!p) return 'Ürün kodu tanımsız';
     if (!(procFor(p, e) > 0)) return 'Proses süresi tanımsız';
@@ -1628,7 +1631,7 @@ function normalize(j) {
     }
   }
   delete j.operators;
-  j.shiftTeams = j.shiftTeams.map(t => ({id: t.id || uid(), name: t.name || '', operators: Array.isArray(t.operators) ? t.operators : []}));
+  j.shiftTeams = j.shiftTeams.map(t => ({id: t.id || uid(), name: t.name || '', operators: Array.isArray(t.operators) ? t.operators : [], ...(t.noEff ? {noEff: true} : {})}));
 
   j.products.forEach(p => {
     if (typeof p.procSec !== 'number' || !isFinite(p.procSec) || p.procSec < 0) p.procSec = 0;
@@ -2939,6 +2942,7 @@ function renderShiftTeams() {
       <div class="teamHead">
         <b>${esc(t.name)}</b>
         <span class="teamCount">${ops.length} operatör · ${fmt(totalProd)} adet</span>
+        <label class="chk teamEff" title="Kapalıysa bu vardiyanın verimi hesaplanmaz, Verim Analizi’ne girmez"><input type="checkbox" data-f="eff" data-tid="${t.id}"${t.noEff ? '' : ' checked'}> Verim hesapla</label>
         <button class="btn sm del" data-act="teamdel" data-tid="${t.id}">Sil</button>
       </div>
       <div class="teamOps">${opsHtml}</div>
@@ -2949,6 +2953,14 @@ function renderShiftTeams() {
     </div>`;
   }).join('');
 }
+$('teamList').addEventListener('change', e => {
+  const c = e.target.closest('input[data-f=eff]'); if (!c) return;
+  const team = S.shiftTeams.find(x => x.id === c.dataset.tid); if (!team) return;
+  if (denied('diger')) { c.checked = !team.noEff; return; }
+  if (c.checked) delete team.noEff; else team.noEff = true;
+  logAction('vardiya_düzenle', team.name + ' → verim ' + (team.noEff ? 'hesaplanmıyor' : 'hesaplanıyor'));
+  save(); renderAll(); renderShiftTeams();
+});
 $('teamList').addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   const tid = b.dataset.tid;
@@ -3940,7 +3952,7 @@ function initVerimControls(force) {
 
   const teamSel = $('verimTeam');
   const curTeam = teamSel.value;
-  teamSel.innerHTML = '<option value="">Tümü</option>' + S.shiftTeams.map(t=>`<option value="${esc(t.name)}">${esc(t.name)}</option>`).join('');
+  teamSel.innerHTML = '<option value="">Tümü</option>' + S.shiftTeams.map(t=>`<option value="${esc(t.name)}">${esc(t.name)}${t.noEff ? ' (verim kapalı)' : ''}</option>`).join('');
   teamSel.value = curTeam || '';
 
   const opSel = $('verimOp');
@@ -4021,7 +4033,7 @@ function renderVerim() {
   if (!currentUser || currentUser.role !== 'admin') return;
   initVerimControls();
 
-  const entries = verimFilterEntries();
+  const all = verimFilterEntries(), entries = all.filter(e => !effOff(e));
   const groupBy = $('verimGroupBy').value;
 
   const count = entries.length;
@@ -4071,7 +4083,7 @@ function renderVerim() {
     }).join('');
   }
 
-  renderHurda(entries);
+  renderHurda(all);   // hurda/fire malzeme kaybıdır: verimi kapalı vardiyalar da girer
   renderVerimTrend(groupBy);
 }
 
@@ -4101,7 +4113,7 @@ function utAdd(g, e, p) {
   g.n++; g.good += e.qty || 0; g.hn += hn; g.zn += zn; g.ham += Math.max(0, all - hn - zn);
   const st = p && stockById(p.stockId), pp = st ? partsPer(st, p, e) : 0;
   if (pp > 0) { g.bars += ((e.qty || 0) + all) / pp; g.zbars += zn / pp; }
-  g.work += av; g.stop += durMin(e) * 60; g.pros += pros; if (pros > 0 && av > 0) { g.vp += pros; g.vs += av; }
+  g.work += av; g.stop += durMin(e) * 60; g.pros += pros; if (pros > 0 && av > 0 && !effOff(e)) { g.vp += pros; g.vs += av; }
 }
 const utDur = s => { const m = Math.round(s / 60); return m <= 0 ? '—' : (m >= 60 ? fmt(Math.floor(m / 60), 0) + ' sa ' : '') + (m % 60) + ' dk'; };
 function utYield(g) { if (!(g.vs > 0)) return '—'; const y = g.vp / g.vs * 100; return `<span class="verimPill ${yieldClass(y)}">%${fmt(y, 1)}</span>`; }
@@ -4447,7 +4459,7 @@ function renderVerimTrend(groupBy) {
   const selOp = $('verimOp').value;
 
   const filtered = S.entries.filter(e => {
-    if (isBlank(e) || !e.date) return false;
+    if (isBlank(e) || !e.date || effOff(e)) return false;
     if (selShift && e.shift !== selShift) return false;
     if (selTeam && e.team !== selTeam) return false;
     if (selOp) {
@@ -4458,7 +4470,7 @@ function renderVerimTrend(groupBy) {
   });
 
   let groupKeys = [];
-  if (groupBy === 'team') groupKeys = S.shiftTeams.map(t=>t.name);
+  if (groupBy === 'team') groupKeys = S.shiftTeams.filter(t=>!t.noEff).map(t=>t.name);
   else if (groupBy === 'shift') groupKeys = S.shiftPatterns.map(s=>s.name);
   else if (groupBy === 'op') groupKeys = [...new Set(allOperators())].sort((a,b)=>a.localeCompare(b,'tr'));
   else if (groupBy === 'op_shift') {
