@@ -854,6 +854,8 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
           <div><label>Genel kesim payı (mm)</label><input id="sKerf" inputmode="decimal"></div>
           <div><label>Genel yoğunluk (g/cm³)</label><input id="sDens" inputmode="decimal"></div>
         </div>
+        <div class="grid" style="margin-top:8px"><div><label>Yönetici otomatik oturum kapatma süresi (dk)</label><input id="sIdle" inputmode="numeric" placeholder="10"></div></div>
+        <div class="hint">Yönetici hesabında bu süre boyunca işlem yapılmazsa şifre istenir; 30 saniye içinde girilmezse oturum kapanır. 0 = kapalı.</div>
         <label class="chk"><input type="checkbox" id="sHideYield"> Verim kolonunu normal kullanıcılardan gizle</label>
         <div class="hint">
           Yöneticiler Verim sütununu her zaman görür. İşaretliyse, kendisine ayrıca verim yetkisi verilmemiş normal kullanıcılar göremez; işaretli değilse görürler. Tek tek kullanıcı için Ayarlar › Kullanıcılar › Yetkiler'den değiştirebilirsiniz.
@@ -1072,6 +1074,14 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
   </div>
 </div>
 <div id="prgModal" class="modal hide"><div class="modalCard" id="prgBox"></div></div>
+<div id="idleModal" class="modal hide" style="z-index:10000;background:rgba(16,24,38,.93)">
+  <div style="background:var(--card);border-radius:12px;padding:20px;width:100%;max-width:360px">
+    <h3 style="margin:0 0 6px">Oturum açık kalsın mı?</h3>
+    <p style="margin:0 0 10px">Uzun süredir işlem yapılmadı. Devam etmek için yönetici şifresini girin. <b><span id="idleSec">30</span> sn</b> içinde girilmezse oturum kapatılır.</p>
+    <input id="idlePw" type="password" autocomplete="off" placeholder="Yönetici şifresi" style="width:100%">
+    <div class="row" style="margin-top:12px"><button class="btn" id="idleOk">Devam et</button><button class="btn sec" id="idleNo">İptal (çıkış yap)</button></div>
+  </div>
+</div>
 <div id="ynModal" class="modal hide">
   <div class="modalCard">
     <p id="ynMsg" style="white-space:pre-line;font-size:15px;margin:0 0 14px"></p>
@@ -4584,6 +4594,7 @@ function loadSettingsUI() {
   if ($('sWarn')) $('sWarn').value = S.settings.warn;
   if ($('sKerf')) $('sKerf').value = S.settings.kerf;
   if ($('sDens')) $('sDens').value = S.settings.dens;
+  if ($('sIdle') && document.activeElement !== $('sIdle')) $('sIdle').value = idleMin();
   if ($('sHideYield')) $('sHideYield').checked = !!S.settings.hideYield;
 }
 ['sWarn','sKerf','sDens'].forEach(id=>{ const el = $(id); if (!el) return; el.onchange = ()=>{
@@ -4593,6 +4604,13 @@ function loadSettingsUI() {
   logAction('ayar_değiştir', 'uyarı=' + S.settings.warn + ' kesim=' + S.settings.kerf + ' yoğunluk=' + S.settings.dens);
   save(); renderAll();
 };});
+$('sIdle').onchange = () => {
+  const v = $('sIdle').value.trim().replace(',', '.'), n = v === '' ? 10 : Number(v);
+  if (denied('diger') || !isAdm() || !(n >= 0 && n <= 480)) { loadSettingsUI(); return; }
+  S.settings.idleMin = n;
+  logAction('ayar_değiştir', 'Yönetici otomatik oturum kapatma: ' + (n ? n + ' dk' : 'kapalı'));
+  save(); $('sIdle').value = idleMin();
+};
 $('sHideYield').onchange = () => {
   S.settings.hideYield = $('sHideYield').checked;
   logAction('ayar_değiştir', 'Verim kolonu: ' + (S.settings.hideYield ? 'normal kullanıcılardan gizli' : 'herkese açık'));
@@ -4811,6 +4829,7 @@ async function loginAs(uid) {
     if (!up) return;
     if (!(await verifyPass(up, u.pw))) { alert('Şifre yanlış.'); return; }
   }
+  idleClear();
   currentUser = u;
   masterPassword = mp;
   S = loadData();
@@ -4824,7 +4843,11 @@ async function loginAs(uid) {
 
 $('logoutBtn').onclick = async () => {
   if (!(await askYes('Çıkış yapılsın mı?'))) return;
-  logAction('çıkış', 'Oturum kapatıldı');
+  await doLogout('Oturum kapatıldı');
+};
+async function doLogout(why) {
+  logAction('çıkış', why);
+  idleClear();
   clearTimeout(syncT); syncTick();
   try { await Promise.race([(async()=>{ await flushOutbox(); await logAct('Oturum','Çıkış yaptı'); })(), sleep(1500)]); } catch(e) {}
   clearSession();
@@ -4832,7 +4855,65 @@ $('logoutBtn').onclick = async () => {
   currentUser = null;
   S = null;
   setTimeout(()=>location.reload(), 100);
-};
+}
+
+/* ====== Yönetici hesabı: işlem yapılmayınca şifre iste, 30 sn içinde girilmezse çıkış ======
+   Son işlem zamanı sessionStorage'da tutulur: sayfayı yenilemek süreyi sıfırlamaz. */
+const IDLE_KEY = 'urunTakip_idle', IDLE_ASK = 30000;
+let idleLast = 0, idleSaved = 0, idleEnd = 0, idleBusy = false;
+function idleMin() { const n = S && S.settings ? S.settings.idleMin : undefined; return typeof n === 'number' && n >= 0 ? n : 10; }
+const idleOn = () => !!(currentUser && currentUser.role === 'admin' && S && !$('app').classList.contains('hide') && idleMin() > 0);
+function idleClear() { idleLast = 0; idleSaved = 0; idleEnd = 0; try { sessionStorage.removeItem(IDLE_KEY); } catch(e) {} }
+function idleMark() {
+  idleLast = Date.now();
+  if (idleLast - idleSaved > 5000) { idleSaved = idleLast; try { sessionStorage.setItem(IDLE_KEY, idleLast); } catch(e) {} }
+}
+function idleCheck() {
+  if (!idleOn()) { if (idleEnd) { idleEnd = 0; $('idleModal').classList.add('hide'); } return; }
+  const now = Date.now();
+  if (idleEnd) {
+    const left = Math.ceil((idleEnd - now) / 1000);
+    if (left <= 0) idleOut('30 saniye içinde şifre girilmedi'); else $('idleSec').textContent = left;
+    return;
+  }
+  if (!idleLast) { let t = 0; try { t = +sessionStorage.getItem(IDLE_KEY) || 0; } catch(e) {} if (t) idleLast = t; else { idleMark(); return; } }
+  const over = now - idleLast - idleMin() * 60000;
+  if (over < 0) return;
+  if (over >= IDLE_ASK) { idleOut('uzun süre işlem yapılmadı'); return; }   // bilgisayar uyumuş ya da sekme arka planda kalmış
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   // yazılmakta olan hücre kaydedilsin
+  idleEnd = now + IDLE_ASK - over;
+  $('idlePw').value = ''; $('idleSec').textContent = Math.ceil((idleEnd - now) / 1000);
+  $('idleModal').classList.remove('hide'); $('idlePw').focus();
+}
+function idleOut(why) {
+  if (idleBusy) return; idleBusy = true; idleEnd = 0;
+  $('app').classList.add('hide'); $('idleModal').classList.add('hide');
+  doLogout('Otomatik çıkış: ' + why).finally(() => { idleBusy = false; });
+}
+async function idleConfirm() {
+  if (!idleEnd) return;
+  const pw = $('idlePw').value, end = idleEnd;
+  const ok = !!pw && await verifyPass(pw, USERS.masterVerif);
+  if (idleEnd !== end) return;
+  if (!ok || Date.now() >= end) { idleOut(ok ? 'süre doldu' : 'şifre yanlış'); return; }
+  idleEnd = 0; idleSaved = 0; idleMark(); $('idlePw').value = ''; $('idleModal').classList.add('hide');
+}
+$('idleOk').onclick = idleConfirm;
+$('idleNo').onclick = () => idleOut('iptal edildi');
+['mousemove', 'mousedown', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach(ev => window.addEventListener(ev, () => {
+  if (!idleOn() || idleEnd) return;
+  idleCheck();               // süre dolmuşsa hareket süreyi sıfırlamasın
+  if (!idleEnd && !idleBusy) idleMark();
+}, {capture: true, passive: true}));
+window.addEventListener('keydown', e => {   // soru açıkken arkadaki sayfa klavyeyle kullanılamasın
+  if (!idleEnd) return;
+  e.stopImmediatePropagation();
+  if (!$('idleModal').contains(e.target)) { e.preventDefault(); $('idlePw').focus(); return; }
+  if (e.key === 'Enter' && e.target === $('idlePw')) { e.preventDefault(); idleConfirm(); }
+  else if (e.key === 'Escape') { e.preventDefault(); idleOut('iptal edildi'); }
+}, true);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) idleCheck(); });
+setInterval(idleCheck, 1000);
 
 async function enterApp() {
   ['setupUser','setupMaster','setupMaster2'].forEach(id=>{ if($(id)) $(id).value=''; });
