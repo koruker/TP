@@ -103,7 +103,7 @@ body:not(.is-adm) .adm{display:none!important}
 .np-stokTab .subtab[data-subtab=stok],.np-stokTab #subtab-stok{display:none!important}
 .np-stokGelis #stockBody [data-act=arr]{display:none}
 .np-stokDuzenle #stockBody [data-act=edit],.np-stokDuzenle #stockBody [data-act=del]{display:none}
-.np-stokForm #subtab-stok>.card:first-child{display:none}
+.np-stokForm #stokPanel>.card:first-child{display:none}
 .np-urunTab .subtab[data-subtab=urun],.np-urunTab #subtab-urun{display:none!important}
 .np-urunEkle #subtab-urun>.card:first-child{display:none}
 .np-urunDuzenle #prodBody [data-act=pdel]{display:none}
@@ -414,6 +414,7 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
 <div class="tabs">
   <button class="tab on" data-tab="takip">📋 Üretim Takip</button>
   <button class="tab hide" data-tab="programlar" id="tabPrg">🧾 Makine Programları</button>
+  <button class="tab hide" data-tab="stok" id="tabStok">📦 Stok</button>
   <button class="tab admin-only hide" data-tab="verim">📈 Verim Analizi</button>
   <button class="tab" data-tab="ayarlar">⚙️ Ayarlar</button>
   <button class="tab hide" id="tabHareket" data-tab="hareket">📜 Hareket Dökümü</button>
@@ -519,6 +520,8 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
         <input type="file" id="prgFile" class="hide">
       </div>
 </section>
+
+<section id="tab-stok" class="hide"></section>
 
 <section id="tab-verim" class="hide">
   <div class="card">
@@ -634,6 +637,7 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
     </div>
 
     <div id="subtab-stok">
+    <div id="stokPanel">
       <div class="card">
         <h2 id="fTitle">Yeni stok girişi</h2>
         <div class="grid">
@@ -666,6 +670,7 @@ table.xl td.ver.na{color:var(--mut);font-weight:400;background:#fafbfd}
           <tbody id="stockBody"></tbody>
         </table></div>
       </div>
+    </div>
     </div>
 
     <div id="subtab-urun" class="hide">
@@ -1502,7 +1507,23 @@ function can(k, u) {
   const p = u.perm; return p && typeof p[k] === 'boolean' ? p[k] : permDefault(k);
 }
 const canYield = u => can('verim', u);
+/* Stok: yönetici ve kendi stok yetkisi olan için ayrı sekme; ana şifreyle açılan oturumda Ayarlar'ın altında kalır */
+const stokOwn = () => !!currentUser && (currentUser.role === 'admin' || ['stokEkle', 'stokDuzenle', 'stokGelis'].some(k => can(k, {...currentUser})));
+function stokSync() {
+  const panel = $('stokPanel'); if (!panel) return;
+  const own = stokOwn(), home = own ? $('tab-stok') : $('subtab-stok');
+  if (panel.parentNode !== home) home.appendChild(panel);
+  $('tabStok').classList.toggle('hide', !own);
+  const sb = document.querySelector('.subtab[data-subtab=stok]');
+  sb.classList.toggle('hide', own);
+  if (own && sb.classList.contains('on')) {   // Ayarlar'da boş kalmasın
+    const f = [...document.querySelectorAll('.subtab[data-subtab]')].find(x => x !== sb && x.offsetParent !== null);
+    if (f) showSubtab(f.dataset.subtab); else sb.classList.remove('on');
+  }
+  if (!own && !$('tab-stok').classList.contains('hide')) showTab('takip');
+}
 function applyPerms() {
+  stokSync();
   const b = document.body, c = (k, deny) => b.classList.toggle('np-' + k, !!deny);
   PERMS.forEach(p => c(p[0], !can(p[0])));
   c('stokTab', !(can('stokEkle') || can('stokDuzenle') || can('stokGelis')));
@@ -1514,7 +1535,7 @@ function applyPerms() {
   prgSync();
   try { applyYieldVisibility(); } catch(e) {}
 }
-const hasSettingsPerm = () => ['stokEkle', 'stokDuzenle', 'stokGelis', 'urunEkle', 'urunDuzenle', 'diger'].some(k => can(k));
+const hasSettingsPerm = () => ['urunEkle', 'urunDuzenle', 'diger'].some(k => can(k));
 const isAdm = () => !!(currentUser && (currentUser.role === 'admin' || (typeof isAdminSess === 'function' && isAdminSess())));
 const viewLocked = () => !isAdm() && !!currentMonth && currentMonth < todayMonth();
 function enLocked(en) { if (isAdm() || !en) return false; return en.date ? getMonthKey(en.date) < todayMonth() : (isBlank(en) && viewLocked()); }
@@ -4615,11 +4636,13 @@ function showTab(name) {
   if (name === 'hareket' && !(SERVER && isAdminSess())) name = 'takip';
   if (name === 'verim' && (!currentUser || currentUser.role !== 'admin')) name = 'takip';
   if (name === 'programlar' && !prgSee()) name = 'takip';
+  if (name === 'stok' && !stokOwn()) name = 'takip';
   if (name === 'takip' && !can('takip')) name = prgSee() ? 'programlar' : 'ayarlar';
   if (name === 'programlar') PRG.seen = false;   // sekmeye her girişte güncel liste çekilir
   document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on', x.dataset.tab===name));
-  ['takip','programlar','verim','ayarlar','hareket'].forEach(n=>$('tab-'+n).classList.toggle('hide', n!==name));
+  ['takip','programlar','stok','verim','ayarlar','hareket'].forEach(n=>$('tab-'+n).classList.toggle('hide', n!==name));
   if (name==='ayarlar') checkSettingsAccess();
+  if (name==='stok') { fillMatSelect(); renderStocks(); }
   if (name==='verim') { initVerimControls(true); renderVerim(); }
   if (name==='takip') applyColWidths();
   if (name==='hareket') openLogTab();
